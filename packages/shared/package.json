@@ -1,0 +1,15 @@
+{
+  "name": "@gaia-translate/shared",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Text codec, validation, scoring and bundle emission shared by the web app, game adapters and Edge Functions",
+  "main": "src/index.ts",
+  "types": "src/index.ts",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "type-check": "tsc --noEmit"
+  }
+}

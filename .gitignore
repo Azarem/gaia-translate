@@ -1,0 +1,21 @@
+node_modules
+.env
+.env.*
+!.env.example
+dist
+coverage
+.vite
+*.log
+
+# Supabase local
+supabase/.branches
+supabase/.temp
+supabase/.env.local
+supabase/functions/_shared/lib/
+
+# Playwright
+apps/web/test-results
+apps/web/playwright-report
+
+# Generated per-build (the catalog JSON is committed in games/*/generated and copied here)
+apps/web/public/catalog/

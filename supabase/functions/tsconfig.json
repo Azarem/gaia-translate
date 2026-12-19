@@ -1,0 +1,16 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "lib": ["ES2023", "DOM"],
+    "noEmit": true
+  },
+  "include": [
+    "**/handler.ts",
+    "**/render.ts",
+    "**/*.test.ts",
+    "_shared/github.ts",
+    "_shared/http.ts",
+    "_shared/discord.ts"
+  ],
+  "exclude": ["_shared/lib"]
+}

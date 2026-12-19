@@ -1,0 +1,14 @@
+{
+  "name": "@gaia-translate/game-robotrek",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Robotrek game adapter: catalog builder and seed generator",
+  "scripts": {
+    "build-catalog": "node scripts/build-catalog.ts",
+    "type-check": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@gaia-translate/shared": "0.1.0"
+  }
+}

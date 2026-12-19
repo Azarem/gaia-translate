@@ -1,0 +1,42 @@
+{
+  "name": "gaia-translate",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Community translation management for Gaia-engine game retranslations (Robotrek, Illusion of Gaia, ...)",
+  "license": "MIT",
+  "workspaces": [
+    "apps/*",
+    "packages/*",
+    "games/*"
+  ],
+  "engines": {
+    "node": ">=22.18"
+  },
+  "scripts": {
+    "dev": "node scripts/setup-local-env.ts --if-missing && npm run catalog:copy && npm --workspace @gaia-translate/web run dev",
+    "env:local": "node scripts/setup-local-env.ts",
+    "build": "npm run catalog:copy && npm --workspace @gaia-translate/web run build",
+    "preview": "npm --workspace @gaia-translate/web run preview",
+    "sync:functions": "node scripts/sync-shared.ts",
+    "type-check": "npm run type-check --workspaces --if-present && npm run sync:functions && tsc -p supabase/functions/tsconfig.json",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "e2e": "npm --workspace @gaia-translate/web run e2e",
+    "db:start": "supabase start",
+    "db:stop": "supabase stop",
+    "db:reset": "supabase db reset",
+    "db:test": "vitest run --project node supabase",
+    "db:types": "supabase gen types typescript --local > apps/web/src/lib/database.types.ts",
+    "functions:serve": "npm run sync:functions && supabase functions serve --env-file supabase/.env.local",
+    "catalog:build": "npm --workspace @gaia-translate/game-robotrek run build-catalog",
+    "catalog:copy": "node scripts/copy-catalog.ts"
+  },
+  "devDependencies": {
+    "@electric-sql/pglite": "^0.6.3",
+    "@types/node": "^24.0.0",
+    "supabase": "^3.6.0",
+    "typescript": "^6.0.3",
+    "vitest": "^5.1.2"
+  }
+}
