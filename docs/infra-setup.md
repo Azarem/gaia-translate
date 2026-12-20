@@ -33,7 +33,10 @@ For each project:
    psql "$DB_URL" -f supabase/seed/robotrek_en.sql        # the `en` reference language (idempotent)
    ```
    `DB_URL` is the *Connection string* from *Project Settings > Database* (session pooler is fine).
-5. Store the two values the scheduled jobs need in Vault (SQL editor):
+5. Store the two values the scheduled jobs need in Vault (SQL editor). These are separate from the Edge Function
+   secrets set with `supabase secrets set` (those live under *Edge Functions > Secrets*, not in Vault). Use the
+   **legacy `service_role` key** (the JWT starting with `eyJ`, under *Project Settings > API Keys > Legacy API keys*):
+   the functions compare it with their built-in `SUPABASE_SERVICE_ROLE_KEY`, so a new `sb_secret_...` key is refused.
    ```sql
    select vault.create_secret('https://<ref>.supabase.co', 'project_url');
    select vault.create_secret('<service role key>', 'service_role_key');
@@ -51,7 +54,8 @@ For each project:
 
 - **Site URL**: `https://translate.gaia.studio` (staging: its own URL). **Redirect URLs**: add
   `https://translate.gaia.studio/auth/callback` and `http://localhost:5173/auth/callback`.
-- **Email**: enable *Email* with *Confirm email* on and **disable passwords** ("Enable email signups" stays on; the app
+- **Email**: enable *Email* with *Confirm email* on and **disable passwords** where the dashboard offers it (newer
+  dashboards have no such switch; it is safe to skip) ("Enable email signups" stays on; the app
   only ever calls `signInWithOtp`). Set *Email OTP Length* to 6 and *Expiry* to 600 s.
 - **Templates**: paste `supabase/templates/magic_link.html` into both *Magic Link* and *Confirm signup*, and
   `email_change.html` into *Change Email*. They show the 6-digit `{{ .Token }}` and a one-click link.
@@ -126,6 +130,8 @@ supabase functions deploy          # publish-language, github-webhook, delete-ac
 *Settings > Pages*: source **GitHub Actions**, custom domain `translate.gaia.studio`, enforce HTTPS.
 
 Repository **variables**: `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `TURNSTILE_SITE_KEY`, `SUPABASE_PROJECT_REF`.
+`SUPABASE_PROJECT_REF` is the *Project ID* under *Project Settings > General* (the `<ref>` in `https://<ref>.supabase.co`
+and in the dashboard URL).
 Repository **secrets** (environment `production`): `SUPABASE_ACCESS_TOKEN` (personal access token), `SUPABASE_DB_PASSWORD`.
 
 The anon key is public by design; the security boundary is RLS and the RPC grants (covered by the SQL tests).

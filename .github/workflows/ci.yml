@@ -18,6 +18,8 @@ jobs:
         with:
           node-version: 24
           cache: npm
+      - name: Check out RobotrekRetranslated next to this repo (bundle and manifest compatibility tests)
+        run: git clone --depth 1 https://github.com/Azarem/RobotrekRetranslated.git ../RobotrekRetranslated
       - run: npm ci
       - run: npm run type-check
       - run: npm test
