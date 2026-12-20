@@ -55,12 +55,12 @@ export const robotrekSettings: GameSettings = {
   // Derived from the original US text with `games/robotrek/scripts/analyze.ts`:
   // [DEF] boxes never exceed 26 columns x 4 rows; [DF2]/[DFT]/[DF4]/[DF5] boxes reach 27 columns.
   box: {
-    default: { cols: 27, rows: 4 },
+    default: { cols: 28, rows: 4 },
     byHeader: {
-      DF2: { cols: 27, rows: 4 },
-      DFT: { cols: 27, rows: 4 },
-      DF4: { cols: 27, rows: 4 },
-      DF5: { cols: 27, rows: 4 },
+      DF2: { cols: 28, rows: 4 },
+      DFT: { cols: 28, rows: 4 },
+      DF4: { cols: 28, rows: 4 },
+      DF5: { cols: 28, rows: 4 },
     },
   },
   codes,

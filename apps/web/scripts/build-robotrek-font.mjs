@@ -30,8 +30,8 @@ const CELL_H = 16;
 const SCALE = 64;
 const ADVANCE = CELL_W * SCALE;
 const UNITS_PER_EM = CELL_H * SCALE;
-/** CPAL color record, BGRA. The sheet's highlight is rgb(165,165,165). */
-const HIGHLIGHT = 0xa5a5a5ff;
+/** CPAL color record, BGRA. The sheet's highlight is rgb(74,74,107). */
+const HIGHLIGHT = 0x4a4a6bff;
 
 /** String.layers[0].map. Two entries are multi-codepoint labels with no site character. */
 const MAP = [
