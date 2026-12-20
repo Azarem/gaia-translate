@@ -26,6 +26,7 @@
     "db:start": "supabase start",
     "db:stop": "supabase stop",
     "db:reset": "supabase db reset",
+    "db:reseed": "node scripts/reset-db.ts",
     "db:test": "vitest run --project node supabase",
     "db:types": "supabase gen types typescript --local > apps/web/src/lib/database.types.ts",
     "functions:serve": "npm run sync:functions && supabase functions serve --env-file supabase/.env.local",

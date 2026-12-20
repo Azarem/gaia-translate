@@ -66,6 +66,8 @@ For each project:
    psql -v ON_ERROR_STOP=1 "$DB_URL" -f supabase/seed/robotrek_base.sql      # North American + Japanese base languages (idempotent)
    psql -v ON_ERROR_STOP=1 "$DB_URL" -f supabase/seed/robotrek_en.sql        # the `gaialabs` reference language (idempotent)
    ```
+   To start over later (wipe the data, apply every migration, re-seed), run `npm run db:reseed -- --db-url "$DB_URL" --admin-email <you>`
+   (`scripts/reset-db.ts`); read the warning at the top of the script first.
    Use the PostgreSQL client (`psql` from a PostgreSQL install, e.g. `winget install -e --id PostgreSQL.PostgreSQL.17`
    on Windows), not `npx psql`, which is an unrelated npm package. A `WarnSendingBroadcastMessage: no partition of
    relation "messages"` warning is harmless: the rows are inserted; only the live broadcast is dropped because Realtime

@@ -13,7 +13,6 @@ const stringsFile = readdirSync(genDir).find((f) => /^strings\..*\.json$/.test(f
 const catalog: CatalogString[] = JSON.parse(readFileSync(path.join(genDir, stringsFile), 'utf8'));
 const table = buildCodeTable(robotrekSettings.codes);
 const settings = robotrekSettings;
-const byKey = new Map(catalog.map((s) => [s.key, s]));
 
 describe('codec', () => {
   it('is lossless for every original, Japanese and retranslated string', () => {
