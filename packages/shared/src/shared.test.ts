@@ -1,4 +1,4 @@
-import { readFileSync, readdirSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { emitBundle, escapeAsmString, isValidLanguageCode, moduleName } from './bundle.ts';
@@ -163,8 +163,10 @@ describe('bundle', () => {
     expect(() => escapeAsmString('a\nb')).toThrow();
   });
 
-  it('emits the same string lines as the hand written chapter patches', async () => {
-    const chapter = readFileSync(path.resolve(import.meta.dirname, '../../../../RobotrekRetranslated/modules/base/chapters/chapter_01.patch.asm'), 'utf8');
+  // Needs a sibling checkout of RobotrekRetranslated (CI clones it; the deploy workflows skip this check).
+  const chapterFile = path.resolve(import.meta.dirname, '../../../../RobotrekRetranslated/modules/base/chapters/chapter_01.patch.asm');
+  it.skipIf(!existsSync(chapterFile))('emits the same string lines as the hand written chapter patches', async () => {
+    const chapter = readFileSync(chapterFile, 'utf8');
     const expected = new Map<string, string>();
     // Statements may continue on the next line after a trailing backslash.
     for (const m of chapter.replace(/\\\r?\n/g, '').matchAll(/^string_([0-9A-Fa-f]+)!\s+`([^`]*)`/gm)) expected.set(m[1]!.toUpperCase().padStart(6, '0'), m[2]!);
