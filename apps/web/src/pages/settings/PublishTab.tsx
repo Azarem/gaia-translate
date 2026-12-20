@@ -8,9 +8,9 @@ import { useCatalog } from '@/lib/catalog.ts';
 import { pct, timeAgo } from '@/lib/format.ts';
 import { supabase } from '@/lib/supabase.ts';
 import type { PublishJob } from '@/lib/types.ts';
-import { Badge, Button, Card, Dialog, Field, ProgressBar, Spinner, Textarea } from '@/ui/primitives.tsx';
+import { Badge, Button, Card, Dialog, Field, Input, ProgressBar, Spinner, Textarea } from '@/ui/primitives.tsx';
 import { useToast } from '@/ui/toast.tsx';
-import { Panel, type TabProps } from './shared.tsx';
+import { Panel, useLanguagePatch, type TabProps } from './shared.tsx';
 
 const ACTIVE: PublishJob['status'][] = ['awaiting_approval', 'queued', 'running'];
 
@@ -29,7 +29,7 @@ async function kick(jobId: string) {
   await supabase.functions.invoke('publish-language', { body: { job_id: jobId } });
 }
 
-export function PublishTab({ language, game }: TabProps) {
+export function PublishTab({ language, perms, game }: TabProps) {
   const qc = useQueryClient();
   const toast = useToast();
   const { profile } = useAuth();
@@ -54,6 +54,9 @@ export function PublishTab({ language, game }: TabProps) {
         { code: language.code, name: language.name, nativeName: language.native_name ?? undefined, game },
         catalog.data!.strings,
         data.strings.map((s) => ({ key: s.key, text: s.text, author: s.credit ?? undefined })),
+        catalog.data!.index.settings.templates && language.templates_effective?.length
+          ? { spec: catalog.data!.index.settings.templates, texts: language.templates_effective }
+          : undefined,
       );
     },
     onError: (e) => toast.error(e),
@@ -127,10 +130,14 @@ export function PublishTab({ language, game }: TabProps) {
                 Preview files
               </Button>
             </div>
-            {!language.publish_target && <p className="text-sm text-bad">Publishing is not configured for this language.</p>}
+            {!language.publish_target && !(perms.isOwner || profile?.role === 'admin') && (
+              <p className="text-sm text-bad">Publishing is turned off for this language. Ask its owner or a site admin to turn it on.</p>
+            )}
           </div>
         )}
       </Panel>
+
+      {(perms.isOwner || profile?.role === 'admin') && <TargetPanel key={language.publish_target ?? ''} language={language} perms={perms} game={game} isAdmin={profile?.role === 'admin'} />}
 
       <Panel title="History">
         {jobs.isPending && <Spinner />}
@@ -200,5 +207,64 @@ export function PublishTab({ language, game }: TabProps) {
         </div>
       </Dialog>
     </div>
+  );
+}
+
+/**
+ * Turns publishing on or off and picks the module folder in the game repository. Owners can only use the default
+ * `lang-<code>` folder; site admins can choose any folder name (the database enforces the same rule).
+ */
+function TargetPanel({ language, isAdmin }: TabProps & { isAdmin: boolean }) {
+  const patch = useLanguagePatch(language);
+  const fallback = `lang-${language.code}`;
+  const [target, setTarget] = useState(language.publish_target ?? fallback);
+  const valid = /^[a-z0-9][a-z0-9_-]{1,40}$/.test(target);
+  const enabled = Boolean(language.publish_target);
+
+  return (
+    <Panel
+      title="Publishing target"
+      description={
+        enabled ? (
+          <>
+            Publishing is on. Bundles go to <code>modules/{language.publish_target}</code>.
+          </>
+        ) : (
+          'Publishing is off for this language. Turn it on to propose its translations to the game repository.'
+        )
+      }
+    >
+      <form
+        className="space-y-3"
+        onSubmit={(e) => {
+          e.preventDefault();
+          patch.mutate({ publish_target: isAdmin ? target : fallback });
+        }}
+      >
+        {isAdmin ? (
+          <Field label="Module folder" htmlFor="pub-target" hint="Lowercase letters, digits, - and _. Only site admins can use a name other than the default. Never point this at the base module: publishing replaces the whole folder.">
+            <Input id="pub-target" className="font-mono" value={target} maxLength={41} onChange={(e) => setTarget(e.target.value.trim().toLowerCase())} />
+          </Field>
+        ) : (
+          !enabled && (
+            <p className="text-sm text-muted">
+              Bundles will go to <code>modules/{fallback}</code>.
+            </p>
+          )
+        )}
+        <div className="flex flex-wrap gap-2">
+          {(isAdmin || !enabled) && (
+            <Button type="submit" variant="primary" loading={patch.isPending} disabled={isAdmin && (!valid || target === language.publish_target)}>
+              {enabled ? 'Save target' : 'Turn on publishing'}
+            </Button>
+          )}
+          {enabled && (
+            <Button type="button" variant="ghost" loading={patch.isPending} onClick={() => patch.mutate({ publish_target: '' })}>
+              Turn off publishing
+            </Button>
+          )}
+        </div>
+      </form>
+    </Panel>
   );
 }

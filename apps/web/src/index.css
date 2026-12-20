@@ -97,23 +97,15 @@ body {
   }
 }
 
-/* Robotrek dialogue font. Built from src/fonts/robotrek-chr.png (npm run font:build).
-   16px is one sheet pixel per CSS pixel, so the cells stay on the pixel grid. */
-@font-face {
-  font-family: 'Robotrek';
-  src: url('./fonts/robotrek.otf') format('opentype');
-  font-weight: 400;
-  font-style: normal;
-  font-display: swap;
-}
-
+/* Game text preview. The font family comes from src/fonts (one class per game, region and string type).
+   16px is one sheet pixel per CSS pixel, so the cells stay on the pixel grid. Common ligatures stay on: a few
+   glyphs stand for a sequence of characters. */
 .gt-box {
-  font-family: 'Robotrek', ui-monospace, monospace;
   font-size: 16px;
   line-height: 1;
   letter-spacing: 0;
   font-kerning: none;
-  font-variant-ligatures: none;
+  font-variant-ligatures: common-ligatures;
   -webkit-font-smoothing: none;
   font-smooth: never;
 }

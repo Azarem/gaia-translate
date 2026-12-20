@@ -1,10 +1,11 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import clsx from 'clsx';
-import { AlertTriangle, BookMarked, CheckCircle2, CornerDownLeft, FilePlus2, Undo2, XCircle } from 'lucide-react';
+import { AlertTriangle, BookMarked, CheckCircle2, FilePlus2, Undo2, XCircle } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { fromEditorText, hasErrors, plainText, toEditorText, trigramSimilarity, validateVariant, type CatalogString } from '@gaia-translate/shared';
 import { api } from '@/lib/api.ts';
 import type { VariantDto } from '@/lib/types.ts';
+import { gameFont } from '@/fonts/index.ts';
 import { GameBox } from '@/ui/GameText.tsx';
 import { Button, Textarea } from '@/ui/primitives.tsx';
 import { useToast } from '@/ui/toast.tsx';
@@ -59,6 +60,14 @@ export function GlossaryHits({ original, text }: { original: string; text: strin
  * Editor for the signed-in user's variant of one string. `mine` is the existing variant (edit) or undefined (create).
  * The textarea shows `[N]` as real line breaks; everything is converted back before validation and submit.
  */
+/** Swaps the game's typing replacements (`settings.typing`) into the text. Each swap is one character for one. */
+function applyTyping(value: string, typing: Record<string, string> | undefined): string {
+  if (!typing) return value;
+  let out = value;
+  for (const [from, to] of Object.entries(typing)) if (out.includes(from)) out = out.split(from).join(to);
+  return out;
+}
+
 export function VariantEditor({ s, mine, onDone }: { s: CatalogString; mine?: VariantDto; onDone?: () => void }) {
   const { catalog, language, patchRow, perms } = useWorkspace();
   const settings = catalog.index.settings;
@@ -91,7 +100,7 @@ export function VariantEditor({ s, mine, onDone }: { s: CatalogString; mine?: Va
     return () => clearTimeout(id);
   }, [raw, note, dirty, language.id, s.key]);
 
-  const issues = useMemo(() => validateVariant(raw, { settings, reference: s.us, table: catalog.table }), [raw, settings, s.us, catalog.table]);
+  const issues = useMemo(() => validateVariant(raw, { settings, reference: s.us, table: catalog.table, type: s.type }), [raw, settings, s.us, catalog.table, s.type]);
   const blocked = hasErrors(issues);
   const resets = Boolean(mine?.text) && trigramSimilarity(mine!.text!, raw) < 0.6 && (mine!.up > 0 || mine!.down > 0);
 
@@ -142,22 +151,21 @@ export function VariantEditor({ s, mine, onDone }: { s: CatalogString; mine?: Va
           </button>
         </div>
       )}
-      <div className="flex flex-wrap gap-1" role="toolbar" aria-label="Insert code">
-        <button type="button" onClick={() => insert('[N]')} className="flex h-8 items-center gap-1 rounded-md border border-line bg-surface px-2 text-xs hover:bg-surface-2" title="Insert a line break">
-          <CornerDownLeft className="size-3.5" /> Line
-        </button>
-        {insertable.map((c) => (
-          <button
-            key={c.name}
-            type="button"
-            title={c.description ?? c.name}
-            onClick={() => insert(c.template ?? `[${c.name}]`)}
-            className="h-8 rounded-md border border-line bg-surface px-2 font-mono text-xs hover:bg-surface-2"
-          >
-            {c.template ?? `[${c.name}]`}
-          </button>
-        ))}
-      </div>
+      {insertable.length > 0 && (
+        <div className="flex flex-wrap gap-1" role="toolbar" aria-label="Insert code">
+          {insertable.map((c) => (
+            <button
+              key={c.name}
+              type="button"
+              title={c.description ?? c.name}
+              onClick={() => insert(c.template ?? `[${c.name}]`)}
+              className="h-8 rounded-md border border-line bg-surface px-2 font-mono text-xs hover:bg-surface-2"
+            >
+              {c.template ?? `[${c.name}]`}
+            </button>
+          ))}
+        </div>
+      )}
       <Textarea
         ref={area}
         value={text}
@@ -169,8 +177,15 @@ export function VariantEditor({ s, mine, onDone }: { s: CatalogString; mine?: Va
         onFocus={() => setFocus(s.key, true)}
         onBlur={() => setFocus(s.key, false)}
         onChange={(e) => {
-          setText(e.target.value);
+          const el = e.target;
+          const value = applyTyping(el.value, s.type === 'console' ? undefined : settings.typing);
+          setText(value);
           setRestored(false);
+          if (value !== el.value) {
+            // Same length, so the caret stays where it was once React writes the new value.
+            const { selectionStart, selectionEnd } = el;
+            requestAnimationFrame(() => el.setSelectionRange(selectionStart, selectionEnd));
+          }
         }}
         onKeyDown={(e) => {
           if ((e.ctrlKey || e.metaKey) && e.key === 'Enter' && !blocked && dirty && perms.canContribute) submit.mutate();
@@ -183,7 +198,7 @@ export function VariantEditor({ s, mine, onDone }: { s: CatalogString; mine?: Va
         </span>
       </div>
 
-      <GameBox raw={raw} settings={settings} table={catalog.table} speaker={s.actor || undefined} />
+      <GameBox raw={raw} settings={settings} table={catalog.table} font={gameFont(catalog.index.game, language.locale, s.type)} />
 
       {issues.length > 0 && (
         <ul className="space-y-1" aria-live="polite">
@@ -192,7 +207,7 @@ export function VariantEditor({ s, mine, onDone }: { s: CatalogString; mine?: Va
               {i.severity === 'error' ? <XCircle className="mt-0.5 size-4 shrink-0" /> : <AlertTriangle className="mt-0.5 size-4 shrink-0" />}
               <span>
                 {i.message}
-                {i.detail && i.id !== 'backtick' ? <code className="ml-1 rounded bg-surface-2 px-1">{i.detail}</code> : null}
+                {i.detail && i.id !== 'backtick' && i.id !== 'tilde' ? <code className="ml-1 rounded bg-surface-2 px-1">{i.detail}</code> : null}
               </span>
             </li>
           ))}

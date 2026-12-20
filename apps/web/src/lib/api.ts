@@ -70,10 +70,21 @@ export const api = {
   language: (game: string, code: string) => rpc<Language | null>('language_by_code', { p_game: game, p_code: code }),
   stringBoard: (game: string, key: string) => rpc<BoardCard[]>('string_board', { p_game: game, p_key: key }),
   languagePreviews: (game: string, code: string) => rpc<Record<string, string>>('language_previews', { p_game: game, p_code: code }),
-  createLanguage: (a: { game: string; code: string; name: string; nativeName?: string; description?: string; fallback?: string | null }) =>
-    rpc<string>('create_language', { p_game: a.game, p_code: a.code, p_name: a.name, p_native_name: a.nativeName ?? null, p_description: a.description ?? '', p_fallback: a.fallback ?? null }),
+  createLanguage: (a: { game: string; code: string; locale: string; name: string; nativeName?: string; description?: string; fallback?: string | null }) =>
+    rpc<string>('create_language', {
+      p_game: a.game,
+      p_code: a.code,
+      p_locale: a.locale,
+      p_name: a.name,
+      p_native_name: a.nativeName ?? null,
+      p_description: a.description ?? '',
+      p_fallback: a.fallback ?? null,
+    }),
+  languageCodeAvailable: (game: string, code: string) => rpc<boolean>('language_code_available', { p_game: game, p_code: code }),
   updateLanguage: (id: string, patch: Record<string, unknown>, version?: number) =>
     rpc<Language>('update_language', { p_language: id, p_patch: patch, p_version: version ?? null }),
+  updateTemplates: (id: string, templates: string[] | null, version?: number) =>
+    rpc<Language>('update_language_templates', { p_language: id, p_templates: templates, p_version: version ?? null }),
   progress: (id: string) => rpc<Progress>('language_progress', { p_language: id }),
   activity: (id: string, limit = 30) => rpc<ActivityDto[]>('recent_activity', { p_language: id, p_limit: limit }),
   leaderboard: (language: string | null, period: 'all' | 'week') => rpc<LeaderboardRow[]>('get_leaderboard', { p_language: language, p_period: period, p_limit: 25 }),

@@ -37,6 +37,7 @@ export interface MyProfile {
 export interface LanguageCard {
   id: string;
   code: string;
+  locale: string;
   name: string;
   native_name: string | null;
   description: string;
@@ -60,7 +61,14 @@ export interface Language {
   id: string;
   game_id: string;
   game_slug: string;
+  /** Unique URL slug of the set within its game. */
   code: string;
+  /** BCP 47 tag of the language the set is written in; picks the game font. */
+  locale: string;
+  /** The set's own `[TPL:n]` template list, or null for the original one. */
+  templates: string[] | null;
+  /** The list the set publishes and previews with: its own, otherwise the original. */
+  templates_effective?: string[];
   name: string;
   native_name: string | null;
   description: string;
@@ -83,6 +91,7 @@ export interface Language {
 export interface BoardCard {
   id: string;
   code: string;
+  locale: string;
   name: string;
   native_name: string | null;
   base: boolean;

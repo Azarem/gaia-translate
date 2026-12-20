@@ -9,6 +9,7 @@ import { api } from '@/lib/api.ts';
 import { isConflict } from '@/lib/errors.ts';
 import { timeAgo } from '@/lib/format.ts';
 import type { StringDetail, VariantDto } from '@/lib/types.ts';
+import { gameFont } from '@/fonts/index.ts';
 import { GameBox } from '@/ui/GameText.tsx';
 import { PersonLink } from '@/ui/people.tsx';
 import { Badge, Button, Card, Dialog, EmptyState, Select, Spinner } from '@/ui/primitives.tsx';
@@ -198,7 +199,7 @@ function VariantCard({
                 </button>
               </div>
               {view === 'preview' ? (
-                <GameBox raw={v.text} settings={catalog.index.settings} table={catalog.table} />
+                <GameBox raw={v.text} settings={catalog.index.settings} table={catalog.table} font={gameFont(catalog.index.game, language.locale, catalog.byKey.get(keyName)?.type)} />
               ) : (
                 <pre className="max-h-48 overflow-auto whitespace-pre-wrap break-words rounded-lg bg-surface-2 p-2.5 font-mono text-xs leading-relaxed">{v.text}</pre>
               )}

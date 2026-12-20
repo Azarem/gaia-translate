@@ -42,16 +42,31 @@ const codes: CodeSpec[] = [
   // Inline button glyph ([E2:4000] = the Y button): wording decides whether a sentence names a button, so it is free.
   { name: 'E2', category: 'style', hasArg: true, description: 'Button icon' },
   { name: 'DIC', category: 'struct', hasArg: true },
+  // Console string commands (`ConsoleString.commands`): fills and window borders.
+  { name: 'FIL', category: 'struct', hasArg: true },
+  { name: 'BOR', category: 'struct', hasArg: true },
+  { name: '0A', category: 'struct', hasArg: true },
+  { name: '0C', category: 'struct' },
+  { name: '0E', category: 'struct' },
   { name: '', category: 'struct', hasArg: true, description: 'Engine marker' },
 ];
 
-/** Every glyph of the US font layer (`String.layers[0].map` in stringTypes.json), including accents. */
+/** Every drawn glyph of the US font layer (`String.layers[0].map` in stringTypes.json), including accents. */
 const charset =
-  ' !#$%&►()*+,-./0123456789:;‟=ˮ?ABCDEFGHIJKLMNOPQRSTUVWXYZ"§█\'abcdefghijklmnopqrstuvwxyz…' +
-  'ÇüéâäàåçêëèïîìÄÀÉôöòûùÿÖÜáíóúβ→←↑↓╔╝╳¨ˎ·┌┘━“”';
+  ' !"#$%&►()*+,-./0123456789:;‟=”?ABCDEFGHIJKLMNOPQRSTUVWXYZ“§█\'abcdefghijklmnopqrstuvwxyz' +
+  'ÇüéâäàåçêëèïîìÄÀÉôöòûùÿÖÜáíóúß→←↑↓『』×‥、。·「」━〝〟';
+
+/** Every glyph of the US console font (`ConsoleString.layers` in stringTypes.json), one code point each. */
+const consoleCharset =
+  ' !◣◤ҎՑ&Ԙ()*+,-./0123456789:;┏━┛?►ABCDEFGHIJKLMNOPQRSTUVWXYZՖ、。▼█\'abcdefghijklmnopqrstuvwxyz▸├┬┤·' +
+  'ⅠⅡⅢⅣⅤⅥⅦⅧⅨℇ℞⅁℈ℳ⅄☻';
 
 export const robotrekSettings: GameSettings = {
   charset,
+  // A console window without its own [BOX] code is assumed to span the 32-tile screen.
+  console: { charset: consoleCharset, box: { cols: 32, rows: 13 } },
+  // Byte 22 (") draws the same opening quote as “; typing it in the editor writes “ so quotes read “ ... ”.
+  typing: { '"': '“' },
   // Derived from the original US text with `games/robotrek/scripts/analyze.ts`:
   // [DEF] boxes never exceed 26 columns x 4 rows; [DF2]/[DFT]/[DF4]/[DF5] boxes reach 27 columns.
   box: {
@@ -65,6 +80,20 @@ export const robotrekSettings: GameSettings = {
   },
   codes,
   varWidth: { NAM: 6, NUM: 3, DEC: 3 },
+  // [TPL:n] reads entry n of string_list_08D86E (the Japanese ROM: string_list_06F318). Base adds box templates from 1E.
+  templates: {
+    block: 'chunk_08D15C',
+    list: 'string_list_08D86E',
+    labels: [
+      'string_08D8AA', 'string_08D8B5', 'string_08D8C2', 'string_08D8D2', 'string_08D8E0', 'string_08D8EB',
+      'string_08D8FA', 'string_08D909', 'string_08D914', 'string_08D922', 'string_08D92E', 'string_08D93E',
+      'string_08D949', 'string_08D958', 'string_08D965', 'string_08D970', 'string_08D97D', 'string_08D989',
+      'string_08D994', 'string_08D9A1', 'string_08D9AC', 'string_08D9BF', 'string_08D9CB', 'string_08D9D6',
+      'string_08D9E8', 'string_08D9F6', 'string_08DA02', 'string_08DA08', 'string_08DA1A', 'string_08DA20',
+    ],
+    file: 'templates.patch.asm',
+    jpList: 'string_list_06F318',
+  },
   maxLength: 1500,
   // Retranslations swap [DEF] for a wider frame such as [TPL:27]; speaker templates ([TPL:2], [TPL:B]) stay locked.
   lock: { frame: '^(DEF|DF2|DFT|DF4|DF5|TPL:2[0-9A-F])$', freeArgs: ['BOX', 'POS'] },

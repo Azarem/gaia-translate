@@ -8,7 +8,7 @@
     "build": "tsc --noEmit && vite build && node scripts/postbuild.ts",
     "preview": "vite preview",
     "type-check": "tsc --noEmit",
-    "font:build": "node scripts/build-robotrek-font.mjs",
+    "fonts:build": "node scripts/fonts/robotrek.mjs",
     "e2e": "playwright test"
   },
   "devDependencies": {

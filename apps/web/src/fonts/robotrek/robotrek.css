@@ -1,0 +1,41 @@
+/* Robotrek pixel fonts, built from ./sheets by `npm run fonts:build` (scripts/fonts/robotrek.mjs).
+   Every font has a 16px em: at font-size 16px one sheet pixel is one CSS pixel. */
+@font-face {
+  font-family: 'Robotrek NA Dialog';
+  src: url('./na-dialog.otf') format('opentype');
+  font-display: swap;
+}
+@font-face {
+  font-family: 'Robotrek NA Console';
+  src: url('./na-console.otf') format('opentype');
+  font-display: swap;
+}
+@font-face {
+  font-family: 'Robotrek JP Dialog';
+  src: url('./jp-dialog.otf') format('opentype');
+  font-display: swap;
+}
+@font-face {
+  font-family: 'Robotrek JP Console';
+  src: url('./jp-console.otf') format('opentype');
+  font-display: swap;
+}
+
+.gt-font-robotrek-na-dialog {
+  font-family: 'Robotrek NA Dialog', ui-monospace, monospace;
+}
+.gt-font-robotrek-na-console {
+  font-family: 'Robotrek NA Console', ui-monospace, monospace;
+}
+.gt-font-robotrek-jp-dialog {
+  font-family: 'Robotrek JP Dialog', ui-monospace, monospace;
+}
+.gt-font-robotrek-jp-console {
+  font-family: 'Robotrek JP Console', ui-monospace, monospace;
+}
+
+/* Console windows use the two colors of the console sheets: letters rgb(82,82,82) on rgb(156,156,156). */
+.gt-console-robotrek {
+  --gt-console-fg: rgb(82, 82, 82);
+  --gt-console-bg: rgb(156, 156, 156);
+}

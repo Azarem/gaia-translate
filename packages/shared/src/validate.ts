@@ -13,7 +13,7 @@ import {
   type CodeTable,
   type Token,
 } from './codec.ts';
-import type { BoxGeometry, GameSettings } from './types.ts';
+import type { BoxGeometry, GameSettings, StringType } from './types.ts';
 
 export type IssueSeverity = 'error' | 'warning';
 
@@ -25,6 +25,7 @@ export interface Issue {
     | 'too-long'
     | 'bad-char'
     | 'backtick'
+    | 'tilde'
     | 'bracket'
     | 'unknown-code'
     | 'header-changed'
@@ -46,13 +47,40 @@ export interface ValidateOptions {
   reference?: string;
   /** Pre-built code table (optional optimisation for bulk validation). */
   table?: CodeTable;
+  /** Text encoding of the string; defaults to `string`. */
+  type?: StringType;
 }
 
 export function hasErrors(issues: readonly Issue[]): boolean {
   return issues.some((i) => i.severity === 'error');
 }
 
-function boxFor(tokens: readonly Token[], settings: GameSettings, table: CodeTable): BoxGeometry {
+/**
+ * Settings that apply to one string type: console strings use the console glyphs. Everything else (codes, locks,
+ * limits) is shared.
+ */
+export function settingsFor(settings: GameSettings, type: StringType | undefined): GameSettings {
+  if (type !== 'console' || !settings.console) return settings;
+  return { ...settings, charset: settings.console.charset, box: { default: settings.console.box } };
+}
+
+/**
+ * Text area of a console window from its `[BOX:cols,rows,position]` code (hex). Console text lines are two tiles
+ * apart, so `rows` tiles hold about half as many lines.
+ */
+function consoleBox(tokens: readonly Token[]): BoxGeometry | undefined {
+  for (const tok of tokens) {
+    if (tok.t !== 'code' || tok.name !== 'BOX' || !tok.arg) continue;
+    const [cols, rows] = tok.arg.split(',').map((v) => Number.parseInt(v, 16));
+    if (!cols || !rows) continue;
+    return { cols, rows: Math.max(1, Math.ceil((rows - 1) / 2)) };
+  }
+  return undefined;
+}
+
+/** The box a string is laid out in: its dialogue window, or for console strings its own `[BOX]`. */
+export function boxFor(tokens: readonly Token[], settings: GameSettings, table: CodeTable, type?: StringType): BoxGeometry {
+  if (type === 'console') return consoleBox(tokens) ?? settings.console?.box ?? settings.box.default;
   const header = headerOf(tokens, table);
   for (const h of header) {
     const name = h.split(':')[0]!;
@@ -63,7 +91,7 @@ function boxFor(tokens: readonly Token[], settings: GameSettings, table: CodeTab
 }
 
 export function validateVariant(raw: string, opts: ValidateOptions): Issue[] {
-  const { settings } = opts;
+  const settings = settingsFor(opts.settings, opts.type);
   const table = opts.table ?? buildCodeTable(settings.codes);
   const issues: Issue[] = [];
 
@@ -75,6 +103,9 @@ export function validateVariant(raw: string, opts: ValidateOptions): Issue[] {
   }
   if (raw.includes('`')) {
     issues.push({ severity: 'error', id: 'backtick', message: 'Backticks are not allowed.', detail: '`' });
+  }
+  if (opts.type === 'console' && raw.includes('~')) {
+    issues.push({ severity: 'error', id: 'tilde', message: 'Tildes are not allowed in console text.', detail: '~' });
   }
 
   // Bracket balance: every `[` must close, no stray `]`.
@@ -153,7 +184,7 @@ export function validateVariant(raw: string, opts: ValidateOptions): Issue[] {
   }
 
   // Layout warnings against the dialogue box.
-  const box = boxFor(tokens, settings, table);
+  const box = boxFor(tokens, settings, table, opts.type);
   const pages = paginate(tokens, table);
   let wide = 0;
   let tall = 0;
@@ -173,5 +204,19 @@ export function validateVariant(raw: string, opts: ValidateOptions): Issue[] {
     issues.push({ severity: 'error', id: 'empty', message: 'The translation has no visible text.' });
   }
 
+  return issues;
+}
+
+/** Longest template text (`[TPL:n]` entry). Mirrors `public.update_language_templates`. */
+export const MAX_TEMPLATE_LENGTH = 200;
+
+/**
+ * Checks one template entry: the same glyph and code rules as dialogue, no box or reference checks (a template is a
+ * fragment pasted into other strings), and it may be empty.
+ */
+export function validateTemplate(raw: string, settings: GameSettings, table?: CodeTable): Issue[] {
+  if (raw === '') return [];
+  const issues = validateVariant(raw, { settings, table }).filter((i) => i.id !== 'line-too-wide' && i.id !== 'too-many-lines' && i.id !== 'too-long');
+  if (raw.length > MAX_TEMPLATE_LENGTH) issues.unshift({ severity: 'error', id: 'too-long', message: `Too long (${raw.length}/${MAX_TEMPLATE_LENGTH} characters).` });
   return issues;
 }

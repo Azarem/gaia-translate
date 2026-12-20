@@ -101,7 +101,32 @@ describe('publish-language', () => {
     expect(published[0]!.files.every((f) => f.path === 'modules/manifest.json' || f.path.startsWith('modules/lang-es-latam/'))).toBe(true);
   });
 
-  it('closes the job when the repository is already up to date', async () => {
+  it('publishes the base module with its full template list and leaves the manifest alone', async () => {
+    const spec = { block: 'chunk_08D15C', list: 'string_list_08D86E', labels: ['string_08D8AA', 'string_08D8B5'], file: 'templates.patch.asm' };
+    const base = claim({
+      snapshot: { ...claim().snapshot, code: 'gaialabs', target: 'base', templates: ['[PAL:2]Tetron[PAL:0]', '', '[POS:2,2][BOX:E,1,0]'] },
+      game: { ...claim().game, templates: spec },
+      language: { id: 'l1', code: 'gaialabs', name: 'GaiaLabs', publish_target: 'base' },
+    });
+    const { deps, published } = setup({}, base);
+    await handle(post({ job_id: JOB }), deps);
+    const input = published[0]!;
+    expect(input.replaceDirs).toEqual(['modules/base']);
+    const paths = input.files.map((f) => f.path);
+    expect(paths).not.toContain('modules/manifest.json');
+    expect(paths).toContain('modules/base/language.json');
+    expect(paths).toContain('modules/base/strings/lang_gaialabs_town.patch.asm');
+    const tpl = input.files.find((f) => f.path === 'modules/base/templates.patch.asm')!.content;
+    expect(tpl).toContain("?INCLUDE 'chunk_08D15C'");
+    expect(tpl).toContain('string_list_08D86E! [');
+    expect(tpl).toMatch(/&string_08D8AA\s+;00\n\s+&string_08D8B5\s+;01\n\s+&template_02\s+;02\n\]/);
+    expect(tpl).toContain('string_08D8AA! `[PAL:2]Tetron[PAL:0]`');
+    expect(tpl).toContain('string_08D8B5! ``');
+    expect(tpl).toContain('template_02 `[POS:2,2][BOX:E,1,0]`');
+    expect(tpl.indexOf('template_02 `')).toBeGreaterThan(tpl.indexOf('string_08D8B5!'));
+  });
+
+    it('closes the job when the repository is already up to date', async () => {
     const { deps, updates } = setup({
       github: {
         defaultBranch: async () => 'main',

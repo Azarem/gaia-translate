@@ -284,6 +284,41 @@ describe('visibility and privileges', () => {
     await t.rpc(p, 'create_language', ['robotrek', dup, `Dup ${dup}`, null, '', null]);
     await expect(t.rpc(p, 'create_language', ['robotrek', dup, 'Other name', null, '', null])).rejects.toThrow(/code_taken/);
   });
+
+  it('takes slug codes, checks they are free and keeps the language in locale', async () => {
+    const o = await t.addUser(`Sl`);
+    const slug = `casual-${code()}`;
+    expect(await t.rpc(o, 'language_code_available', ['robotrek', slug])).toBe(true);
+    const lang = await t.rpc<string>(o, 'create_language', ['robotrek', slug, 'Casual', null, '', null, 'pt-br']);
+    expect(await t.rpc(o, 'language_code_available', ['robotrek', slug])).toBe(false);
+    expect(await t.rpc(null, 'language_code_available', ['robotrek', 'x'])).toBe(false);
+    const row = await t.rpc<{ locale: string; publish_target: string }>(o, 'language_by_code', ['robotrek', slug]);
+    expect(row.locale).toBe('pt-br');
+    expect(row.publish_target).toBe(`lang-${slug}`);
+    expect(lang).toBeTruthy();
+    await expect(t.rpc(o, 'create_language', ['robotrek', 'Bad Slug', 'Bad', null, '', null])).rejects.toThrow(/invalid_code/);
+    await expect(t.rpc(o, 'create_language', ['robotrek', `ok-${code()}`, 'Bad', null, '', null, 'not a tag'])).rejects.toThrow(/invalid_locale/);
+  });
+
+  it('keeps a whole template list per set, editable by its managers only', async () => {
+    const o = await t.addUser(`Tp`);
+    const v = await t.addUser(`Tv`);
+    const slug = `tpl-${code()}`;
+    const lang = await t.rpc<string>(o, 'create_language', ['robotrek', slug, 'Templates', null, '', null]);
+    const before = await t.rpc<{ templates: string[] | null; templates_effective: string[] }>(o, 'language_by_code', ['robotrek', slug]);
+    expect(before.templates).toBeNull();
+    const list = ['[PAL:2]Tetron[PAL:0]', '', '[POS:2,2][BOX:E,1,0]'];
+    await expect(t.rpc(v, 'update_language_templates', [lang, JSON.stringify(list), null])).rejects.toThrow(/forbidden|not_found/);
+    const saved = await t.rpc<{ templates: string[]; templates_effective: string[] }>(o, 'update_language_templates', [lang, JSON.stringify(list), null]);
+    expect(saved.templates).toEqual(list);
+    expect(saved.templates_effective).toEqual(list);
+    await expect(t.rpc(o, 'update_language_templates', [lang, JSON.stringify(['a`b']), null])).rejects.toThrow(/invalid_templates/);
+    await expect(t.rpc(o, 'update_language_templates', [lang, JSON.stringify([]), null])).rejects.toThrow(/invalid_templates/);
+    await expect(t.rpc(o, 'update_language_templates', [lang, JSON.stringify(['x'.repeat(201)]), null])).rejects.toThrow(/invalid_templates/);
+    const reset = await t.rpc<{ templates: string[] | null; templates_effective: string[] }>(o, 'update_language_templates', [lang, null, null]);
+    expect(reset.templates).toBeNull();
+    expect(reset.templates_effective).toEqual(before.templates_effective);
+  });
 });
 
 describe('rate limits', () => {

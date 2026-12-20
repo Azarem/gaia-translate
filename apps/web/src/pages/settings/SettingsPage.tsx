@@ -13,6 +13,7 @@ import { MembersTab } from './MembersTab.tsx';
 import { PolicyTab, StyleTab } from './PolicyTab.tsx';
 import { PublishTab } from './PublishTab.tsx';
 import { ReportsTab } from './ReportsTab.tsx';
+import { TemplatesTab } from './TemplatesTab.tsx';
 import type { TabProps } from './shared.tsx';
 
 const TABS = [
@@ -21,6 +22,7 @@ const TABS = [
   { id: 'policy', label: 'Selection', Component: PolicyTab },
   { id: 'style', label: 'Style guide', Component: StyleTab },
   { id: 'glossary', label: 'Glossary', Component: GlossaryTab },
+  { id: 'templates', label: 'Templates', Component: TemplatesTab },
   { id: 'reports', label: 'Reports', Component: ReportsTab },
   { id: 'publish', label: 'Publish', Component: PublishTab },
   { id: 'import-export', label: 'Import / export', Component: ImportExportTab },

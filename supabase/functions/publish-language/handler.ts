@@ -1,4 +1,4 @@
-import type { BundleResult, ModuleManifest } from '../_shared/lib/shared/index.ts';
+import type { BundleResult, BundleTemplates, ModuleManifest, TemplateSpec } from '../_shared/lib/shared/index.ts';
 import type { PublishInput, PublishOutcome, RepoRef } from '../_shared/github.ts';
 import { json, preflight } from '../_shared/http.ts';
 
@@ -10,8 +10,10 @@ export interface Claim {
     native_name: string | null;
     target: string;
     winners: { key: string; text: string; variant_id: string; credit: string | null }[];
+    /** The set's template list (its own or the original one); absent in jobs queued before templates existed. */
+    templates?: string[];
   };
-  game: { slug: string; repo: string; modules_path: string };
+  game: { slug: string; repo: string; modules_path: string; templates?: TemplateSpec | null };
   language: { id: string; code: string; name: string; publish_target: string };
 }
 
@@ -34,8 +36,9 @@ export interface PublishDeps {
   loadCatalog: (gameSlug: string) => Promise<{ key: string; scene: string; actor: string }[]>;
   emitBundle: (
     language: { code: string; name: string; nativeName?: string; game: string },
-    catalog: { key: string; scene: string; actor: string }[],
+    catalog: { key: string; scene: string; actor: string; type?: 'string' | 'console' }[],
     winners: { key: string; text: string; author?: string }[],
+    templates?: BundleTemplates,
   ) => Promise<BundleResult>;
   upsertLanguageOption: (manifest: ModuleManifest, option: { name: string; module: string; description?: string }) => ModuleManifest;
   formatManifest: (manifest: ModuleManifest) => string;
@@ -64,6 +67,9 @@ export function prBody(claim: Claim, bundle: BundleResult, siteUrl: string): str
   ].join('\n');
 }
 
+/** The module every build applies; a set that publishes to it is the game's reference text. */
+export const BASE_MODULE = 'base';
+
 /** Processes one queued publish job: bundle the snapshot, push it to the game repository and open a pull request. */
 export async function handle(req: Request, deps: PublishDeps): Promise<Response> {
   const pre = preflight(req);
@@ -87,6 +93,7 @@ export async function handle(req: Request, deps: PublishDeps): Promise<Response>
       { code: snapshot.code, name: snapshot.name, nativeName: snapshot.native_name ?? undefined, game: game.slug },
       catalog,
       snapshot.winners.map((w) => ({ key: w.key, text: w.text, author: w.credit ?? undefined })),
+      game.templates && snapshot.templates?.length ? { spec: game.templates, texts: snapshot.templates } : undefined,
     );
 
     // Bundles are emitted under `lang-<code>/`; an admin-chosen publish target renames the directory.
@@ -100,7 +107,8 @@ export async function handle(req: Request, deps: PublishDeps): Promise<Response>
     const baseBranch = await deps.github.defaultBranch(repo);
     const manifestPath = `${root}/manifest.json`;
     const manifestText = await deps.github.readTextFile(repo, manifestPath, baseBranch);
-    if (manifestText) {
+    // `base` is always applied, so it is never an option of the manifest.
+    if (manifestText && target !== BASE_MODULE) {
       const manifest = JSON.parse(manifestText) as ModuleManifest;
       const optionName = snapshot.native_name && snapshot.native_name !== snapshot.name ? `${snapshot.name} (${snapshot.native_name})` : snapshot.name;
       files.push({

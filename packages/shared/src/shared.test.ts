@@ -1,12 +1,12 @@
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { emitBundle, escapeAsmString, isValidLanguageCode, moduleName } from './bundle.ts';
+import { emitBundle, emitTemplates, escapeAsmString, isValidLanguageCode, moduleName } from './bundle.ts';
 import { buildCodeTable, fromEditorText, paginate, parse, plainText, serialize, toEditorText, trigramSimilarity } from './codec.ts';
 import { robotrekSettings } from './games/robotrek.ts';
 import { compareBest, levelOf, pickWinner, rating10, wilson } from './score.ts';
 import { DEFAULT_SELECTION_POLICY, type CatalogString, type VariantLike } from './types.ts';
-import { hasErrors, validateVariant } from './validate.ts';
+import { hasErrors, validateTemplate, validateVariant } from './validate.ts';
 
 const genDir = path.resolve(import.meta.dirname, '../../../games/robotrek/generated');
 const stringsFile = readdirSync(genDir).find((f) => /^strings\..*\.json$/.test(f))!;
@@ -101,7 +101,7 @@ describe('validation', () => {
     const failures: string[] = [];
     for (const s of catalog) {
       if (s.base === undefined || s.kind === 'system') continue;
-      const errors = validateVariant(s.base, { settings, reference: s.us, table }).filter((i) => i.severity === 'error' && i.id !== 'bad-char');
+      const errors = validateVariant(s.base, { settings, reference: s.us, table, type: s.type }).filter((i) => i.severity === 'error' && i.id !== 'bad-char');
       if (errors.length > 0) failures.push(`${s.key}: ${errors.map((e) => e.id).join(',')}`);
     }
     expect(failures).toEqual([]);
@@ -111,7 +111,7 @@ describe('validation', () => {
     const failures: string[] = [];
     for (const s of catalog) {
       if (s.kind === 'system') continue;
-      const errors = validateVariant(s.us, { settings, reference: s.us, table }).filter((i) => i.severity === 'error');
+      const errors = validateVariant(s.us, { settings, reference: s.us, table, type: s.type }).filter((i) => i.severity === 'error');
       if (errors.length > 0) failures.push(`${s.key}: ${errors.map((e) => e.id).join(',')}`);
     }
     expect(failures).toEqual([]);
@@ -157,6 +157,11 @@ describe('bundle', () => {
     expect(isValidLanguageCode('es')).toBe(true);
     expect(isValidLanguageCode('pt-br')).toBe(true);
     expect(isValidLanguageCode('E')).toBe(false);
+    expect(isValidLanguageCode('gaialabs')).toBe(true);
+    expect(isValidLanguageCode('north-america')).toBe(true);
+    expect(isValidLanguageCode('x')).toBe(false);
+    expect(isValidLanguageCode('a--b')).toBe(false);
+    expect(isValidLanguageCode('a'.repeat(41))).toBe(false);
     expect(isValidLanguageCode('../x')).toBe(false);
     expect(moduleName('PT-BR')).toBe('lang-pt-br');
     expect(() => escapeAsmString('a`b')).toThrow();
@@ -164,28 +169,33 @@ describe('bundle', () => {
   });
 
   // Needs a sibling checkout of RobotrekRetranslated (CI clones it; the deploy workflows skip this check).
-  const chapterFile = path.resolve(import.meta.dirname, '../../../../RobotrekRetranslated/modules/base/chapters/chapter_01.patch.asm');
-  it.skipIf(!existsSync(chapterFile))('emits the same string lines as the hand written chapter patches', async () => {
-    const chapter = readFileSync(chapterFile, 'utf8');
-    const expected = new Map<string, string>();
-    // Statements may continue on the next line after a trailing backslash.
-    for (const m of chapter.replace(/\\\r?\n/g, '').matchAll(/^string_([0-9A-Fa-f]+)!\s+`([^`]*)`/gm)) expected.set(m[1]!.toUpperCase().padStart(6, '0'), m[2]!);
-    expect(expected.size).toBeGreaterThan(20);
-
-    const winners = [...expected].filter(([key]) => byKey.has(key)).map(([key, text]) => ({ key, text, author: 'tester' }));
-    const result = await emitBundle({ code: 'en', name: 'English', game: 'robotrek' }, catalog, winners);
-    const emitted = new Map<string, string>();
-    for (const f of result.files.filter((x) => x.path.endsWith('.patch.asm'))) {
-      for (const m of f.content.matchAll(/^string_([0-9A-F]+)!\s+`([^`]*)`/gm)) emitted.set(m[1]!, m[2]!);
+  const baseDir = path.resolve(import.meta.dirname, '../../../../RobotrekRetranslated/modules/base');
+  it.skipIf(!existsSync(path.join(baseDir, 'language.json')))('reproduces the base module, which the gaialabs set publishes to', async () => {
+    const files = new Map<string, string>();
+    const walk = (dir: string, rel = ''): void => {
+      for (const f of readdirSync(dir, { withFileTypes: true })) {
+        if (f.isDirectory()) walk(path.join(dir, f.name), `${rel}${f.name}/`);
+        else files.set(`${rel}${f.name}`, readFileSync(path.join(dir, f.name), 'utf8').replace(/\r\n/g, '\n'));
+      }
+    };
+    walk(baseDir);
+    const info = JSON.parse(files.get('language.json')!);
+    const winners: { key: string; text: string; author: string }[] = [];
+    for (const [name, text] of files) {
+      if (!name.startsWith('strings/')) continue;
+      for (const m of text.matchAll(/^string_([0-9A-Fa-f]+)!\s+`([^`]*)`/gm)) winners.push({ key: m[1]!.toUpperCase(), text: m[2]!, author: info.credits[0] });
     }
-    expect(emitted.size).toBe(winners.length);
-    for (const [key, text] of emitted) expect(text).toBe(expected.get(key));
-    // Every string is preceded by the ?INCLUDE of the actor file that defines it.
-    for (const f of result.files.filter((x) => x.path.endsWith('.patch.asm'))) {
-      expect(f.content).toMatch(/\?INCLUDE 'actor_[0-9A-F]+'/);
-      expect(f.path).toMatch(/^lang-en\/strings\/lang_en_[a-z0-9_]+\.patch\.asm$/);
-    }
-    expect(JSON.parse(result.files.find((f) => f.path === 'lang-en/language.json')!.content)).toMatchObject({ code: 'en', strings: winners.length, credits: ['tester'] });
+    expect(winners.length).toBe(info.strings);
+    const tpl = files.get(robotrekSettings.templates!.file)!;
+    const list = /\[\n([\s\S]*?)\n\]/.exec(tpl)![1]!.split('\n').map((l) => /&(\S+)/.exec(l)![1]!);
+    const texts = new Map([...tpl.matchAll(/^(\w+)!? `([^`]*)`$/gm)].map((m) => [m[1]!, m[2]!]));
+    const result = await emitBundle({ code: info.code, name: info.name, nativeName: info.nativeName, game: 'robotrek' }, catalog, winners, {
+      spec: robotrekSettings.templates!,
+      texts: list.map((l) => texts.get(l)!),
+    });
+    const emitted = new Map(result.files.map((f) => [f.path.slice(`lang-${info.code}/`.length), f.content]));
+    expect([...emitted.keys()].sort()).toEqual([...files.keys()].sort());
+    for (const [name, content] of emitted) expect(files.get(name), name).toBe(content);
   });
 
   it('is deterministic and rejects unknown strings', async () => {
@@ -195,5 +205,45 @@ describe('bundle', () => {
     const b = await emitBundle(lang, catalog, [{ key: first.key, text: '[DEF]Hi[END]' }]);
     expect(a.hash).toBe(b.hash);
     await expect(emitBundle(lang, catalog, [{ key: 'FFFFFF', text: 'x' }])).rejects.toThrow(/not in the robotrek catalog/);
+  });
+
+  it('writes console strings as consolestring lines and keeps their tilde out', async () => {
+    const lang = { code: 'xx', name: 'Test', game: 'robotrek' };
+    const menu = catalog.find((s) => s.type === 'console' && s.kind === 'menu')!;
+    const result = await emitBundle(lang, catalog, [{ key: menu.key, text: menu.us }]);
+    const content = result.files.filter((f) => f.path.endsWith('.patch.asm')).map((f) => f.content).join('\n');
+    expect(content).toContain(`consolestring_${menu.key}! ~${menu.us}~`);
+    await expect(emitBundle(lang, catalog, [{ key: menu.key, text: 'a~b' }])).rejects.toThrow(/tilde/);
+    expect(validateVariant('a~b', { settings, reference: menu.us, table, type: 'console' }).map((i) => i.id)).toContain('tilde');
+  });
+});
+
+describe('templates', () => {
+  const spec = robotrekSettings.templates!;
+  const index = path.resolve(import.meta.dirname, '../../../games/robotrek/generated/index.json');
+
+  it('accepts every original template and rejects broken ones', () => {
+    const table = buildCodeTable(robotrekSettings.codes);
+    if (existsSync(index)) {
+      const { templates } = JSON.parse(readFileSync(index, 'utf8'));
+      expect(templates.na).toHaveLength(spec.labels.length);
+      for (const t of templates.na) expect(validateTemplate(t, robotrekSettings, table).filter((i) => i.severity === 'error')).toEqual([]);
+    }
+    expect(validateTemplate('', robotrekSettings, table)).toEqual([]);
+    expect(validateTemplate('[PAL:2]Mint:[N][PAL:0]', robotrekSettings, table)).toEqual([]);
+    expect(validateTemplate('[ZZZ]', robotrekSettings, table).map((i) => i.id)).toContain('unknown-code');
+    expect(validateTemplate('`', robotrekSettings, table).map((i) => i.id)).toContain('backtick');
+    expect(validateTemplate('x'.repeat(201), robotrekSettings, table).map((i) => i.id)).toContain('too-long');
+  });
+
+  it('rewrites the whole list: originals in place, new entries after them', () => {
+    const texts = spec.labels.map((_, i) => `T${i}`).concat(['[POS:2,2][BOX:E,1,0]']);
+    const out = emitTemplates({ code: 'es', name: 'Spanish', game: 'robotrek' }, { spec, texts });
+    expect(out).toContain(`?INCLUDE '${spec.block}'`);
+    expect(out).toContain(`${spec.list}! [`);
+    expect(out).toContain('string_08D8AA! `T0`');
+    expect(out).toContain('&template_1E');
+    expect(out.indexOf('template_1E `[POS:2,2][BOX:E,1,0]`')).toBeGreaterThan(out.indexOf('string_08DA20! `T29`'));
+    expect(() => emitTemplates({ code: 'es', name: 'Spanish', game: 'robotrek' }, { spec, texts: [] })).toThrow();
   });
 });

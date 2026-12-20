@@ -2,17 +2,34 @@ import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import path from 'node:path';
 import { buildCodeTable, isTranslatable, parse } from '../../../packages/shared/src/codec.ts';
 import { robotrekSettings } from '../../../packages/shared/src/games/robotrek.ts';
-import type { CatalogString, StringKind } from '../../../packages/shared/src/types.ts';
+import type { CatalogString, CatalogTemplates, StringKind, StringType, TemplateSpec } from '../../../packages/shared/src/types.ts';
 import { parseCsv } from './csv.ts';
 
 export interface SourcePaths {
   /** Checkout of `gaia-robotrek-baserom` (needs `extracted/`, optionally `string_tables/`). */
   baserom: string;
-  /** Checkout of `RobotrekRetranslated` (needs `modules/base`, optionally `scripts/chapter*_ids.json`). */
+  /** Checkout of `RobotrekRetranslated` (needs `modules/base`, optionally `scripts/chapterNN_ids.json`). */
   retranslation: string;
 }
 
-const STRING_LINE = /^\s*string_([0-9A-Fa-f]+)(!?)\s+`([^`]*)`\s*$/;
+/**
+ * One string of the assembly: `string_XXXXXX \`dialogue\`` or `consolestring_XXXXXX ~menu text~`, with `!` after the
+ * label in patches that replace it.
+ */
+const STRING_LINE = /^\s*(string|consolestring)_([0-9A-Fa-f]+)(!?)\s+(?:`([^`]*)`|~([^~]*)~)\s*$/;
+
+interface StringLine {
+  key: string;
+  type: StringType;
+  override: boolean;
+  text: string;
+}
+
+function matchString(line: string): StringLine | undefined {
+  const m = STRING_LINE.exec(line);
+  if (!m) return undefined;
+  return { key: normalizeKey(m[2]!), type: m[1] === 'consolestring' ? 'console' : 'string', override: m[3] === '!', text: m[4] ?? m[5]! };
+}
 
 /**
  * The compression dictionary. Its `string_` rows are word fragments the engine pastes into other
@@ -35,6 +52,7 @@ function walk(dir: string, ext: string, out: string[] = []): string[] {
 
 interface ExtractedString {
   key: string;
+  type: StringType;
   us: string;
   scene: string;
   area?: string;
@@ -57,8 +75,8 @@ export function readJapanese(baserom: string): Map<string, string> {
     for (const file of walk(root, '.asm')) {
       if (SKIP_ASM.has(path.basename(file))) continue;
       for (const line of readFileSync(file, 'utf8').split(/\r?\n/)) {
-        const m = STRING_LINE.exec(line);
-        if (m) byJpAddress.set(normalizeKey(m[1]!), m[3]!);
+        const m = matchString(line);
+        if (m) byJpAddress.set(m.key, m.text);
       }
     }
   }
@@ -94,9 +112,9 @@ export function readExtracted(baserom: string): ExtractedString[] {
     const scene = rel.length > 1 ? rel[0]! : 'misc';
     const area = rel.length > 2 ? rel[1] : undefined;
     for (const line of readFileSync(file, 'utf8').split(/\r?\n/)) {
-      const m = STRING_LINE.exec(line);
+      const m = matchString(line);
       if (!m) continue;
-      const entry: ExtractedString = { key: normalizeKey(m[1]!), us: m[3]!, scene, actor };
+      const entry: ExtractedString = { key: m.key, type: m.type, us: m.text, scene, actor };
       if (area) entry.area = area;
       out.push(entry);
     }
@@ -111,19 +129,132 @@ export interface RetranslatedString {
   file: string;
 }
 
-/** Overrides (`string_XXXXXX! \`...\``) in the base module patches, joining `\` line continuations. */
+/**
+ * Overrides (`string_XXXXXX! \`...\``) in the base module patches, joining `\` line continuations. The template
+ * file and overrides of template strings are not catalog strings (see `readBaseTemplates`).
+ */
 export function readRetranslation(retranslation: string): RetranslatedString[] {
   const root = path.join(retranslation, 'modules', 'base');
   if (!existsSync(root)) return [];
+  const spec = robotrekSettings.templates;
+  const skip = new Set(spec ? templateKeys(spec) : []);
   const out: RetranslatedString[] = [];
   for (const file of walk(root, '.patch.asm')) {
+    if (spec && path.basename(file) === spec.file) continue;
     const text = readFileSync(file, 'utf8').replace(/\\\r?\n/g, '');
     const chapterMatch = /chapter_(\d+)/i.exec(path.basename(file));
     const chapter = chapterMatch ? `Chapter ${Number(chapterMatch[1])}` : '';
     for (const line of text.split(/\r?\n/)) {
-      const m = STRING_LINE.exec(line);
-      if (!m || m[2] !== '!') continue;
-      out.push({ key: normalizeKey(m[1]!), text: m[3]!, chapter, file: path.basename(file) });
+      const m = matchString(line);
+      if (!m || !m.override || skip.has(m.key)) continue;
+      out.push({ key: m.key, text: m.text, chapter, file: path.basename(file) });
+    }
+  }
+  return out;
+}
+
+/** Catalog keys of a template list's original entries (`string_08D8AA` → `08D8AA`). */
+export function templateKeys(spec: TemplateSpec): string[] {
+  return spec.labels.map((l) => normalizeKey(l.replace(/^string_/, '')));
+}
+
+const LIST_START = /^\s*([A-Za-z0-9_]+?)(!|\+=|\+|\.replace|\.append|\.after)?\s*\[\s*$/;
+const LIST_ENTRY = /^\s*&([A-Za-z0-9_]+)\s*(?:;.*)?$/;
+const TEXT_LINE = /^\s*([A-Za-z0-9_]+?)(!)?\s+`([^`]*)`\s*$/;
+
+interface AsmLists {
+  lists: Map<string, { op: string; labels: string[] }>;
+  texts: Map<string, string>;
+  /** Labels defined with `!` (overrides of existing strings). */
+  overrides: Map<string, string>;
+}
+
+/** Pointer lists (`name [ &a &b ]`) and backtick strings of assembly text. */
+function scanAsm(text: string, into: AsmLists = { lists: new Map(), texts: new Map(), overrides: new Map() }): AsmLists {
+  let open: { op: string; labels: string[] } | undefined;
+  for (const line of text.replace(/\\\r?\n/g, '').split(/\r?\n/)) {
+    if (open) {
+      if (/^\s*\]/.test(line)) open = undefined;
+      else {
+        const e = LIST_ENTRY.exec(line);
+        if (e) open.labels.push(e[1]!);
+      }
+      continue;
+    }
+    const l = LIST_START.exec(line);
+    if (l) {
+      open = { op: l[2] ?? '', labels: [] };
+      into.lists.set(l[1]!, open);
+      continue;
+    }
+    const t = TEXT_LINE.exec(line);
+    if (t) (t[2] ? into.overrides : into.texts).set(t[1]!, t[3]!);
+  }
+  return into;
+}
+
+function readListFromDir(root: string, list: string): string[] | undefined {
+  if (!existsSync(root)) return undefined;
+  for (const file of walk(root, '.asm')) {
+    const text = readFileSync(file, 'utf8');
+    if (!text.includes(list)) continue;
+    const asm = scanAsm(text);
+    const entry = asm.lists.get(list);
+    if (!entry) continue;
+    return entry.labels.map((label) => {
+      const t = asm.texts.get(label);
+      if (t === undefined) throw new Error(`${list}: entry ${label} has no string in ${file}`);
+      return t;
+    });
+  }
+  return undefined;
+}
+
+/**
+ * The original template lists: North American from `extracted/`, Japanese from `extracted-jp/` (empty when the
+ * Japanese extraction is missing).
+ */
+export function readTemplates(baserom: string, spec: TemplateSpec): CatalogTemplates {
+  const na = readListFromDir(path.join(baserom, 'extracted'), spec.list);
+  if (!na) throw new Error(`Template list ${spec.list} not found in ${baserom}/extracted`);
+  if (na.length !== spec.labels.length) throw new Error(`${spec.list} has ${na.length} entries; the settings list ${spec.labels.length}`);
+  const jp = spec.jpList ? readListFromDir(path.join(baserom, 'extracted-jp'), spec.jpList) : undefined;
+  if (spec.jpList && !jp) console.warn(`Japanese template list ${spec.jpList} not found (run extract-jp in the baserom)`);
+  return { na, jp: jp ?? [] };
+}
+
+/**
+ * The base module's template list: the original list with the base patches applied. Reads both a full rewrite
+ * (`list! [...]`, as published) and an additive one (`list+ [...]`), and `string_XXXXXX!` overrides of template
+ * strings in any base patch.
+ */
+export function readBaseTemplates(retranslation: string, spec: TemplateSpec, original: readonly string[]): string[] {
+  const root = path.join(retranslation, 'modules', 'base');
+  const byLabel = new Map(spec.labels.map((l, i) => [l, original[i]!]));
+  let labels = [...spec.labels];
+  if (!existsSync(root)) return [...original];
+  const asm: AsmLists = { lists: new Map(), texts: new Map(), overrides: new Map() };
+  for (const file of walk(root, '.patch.asm')) scanAsm(readFileSync(file, 'utf8'), asm);
+  const list = asm.lists.get(spec.list);
+  if (list) labels = list.op === '!' || list.op === '.replace' ? list.labels : [...labels, ...list.labels];
+  return labels.map((label) => {
+    const text = asm.overrides.get(label) ?? asm.texts.get(label) ?? byLabel.get(label);
+    if (text === undefined) throw new Error(`Base template ${label} has no text`);
+    return text;
+  });
+}
+
+/** `scripts/chapterNN_ids.json` of the retranslation: string id → `Chapter N`. */
+function readChapterIds(retranslation: string): Map<string, string> {
+  const out = new Map<string, string>();
+  const dir = path.join(retranslation, 'scripts');
+  if (!existsSync(dir)) return out;
+  for (const f of readdirSync(dir).sort()) {
+    const m = /^chapter(\d+)_ids\.json$/.exec(f);
+    if (!m) continue;
+    for (const id of JSON.parse(readFileSync(path.join(dir, f), 'utf8')) as string[]) {
+      const key = normalizeKey(id);
+      if (!out.has(key)) out.set(key, `Chapter ${Number(m[1])}`);
     }
   }
   return out;
@@ -187,10 +318,12 @@ function sheetFiles(paths: SourcePaths): { file: string; map?: string }[] {
 
 const codeTable = buildCodeTable(robotrekSettings.codes);
 
-export function kindOf(raw: string): StringKind {
+export function kindOf(raw: string, type: StringType = 'string'): StringKind {
   const tokens = parse(raw);
   // Pure script strings (no visible text, no variable) cannot be translated.
   if (!isTranslatable(tokens, codeTable)) return 'system';
+  // Console text is menus and status screens.
+  if (type === 'console') return 'menu';
   const codes = tokens.filter((t) => t.t === 'code').map((t) => (t.t === 'code' ? t.name : ''));
   if (codes.some((c) => c === 'POS' || c === 'BOX' || c === 'TBL' || c === 'STR')) return 'menu';
   const visible = tokens.map((t) => (t.t === 'text' ? t.v : '')).join('').trim();
@@ -217,8 +350,9 @@ export function buildCatalogStrings(paths: SourcePaths): BuiltCatalog {
     sheets.set(row.key, { ...prev, ...Object.fromEntries(Object.entries(row).filter(([, v]) => v !== undefined && v !== '')) } as SheetRow);
   }
 
-  const idsFile = path.join(paths.retranslation, 'scripts', 'chapter01_ids.json');
-  const chapter1 = new Set<string>(existsSync(idsFile) ? (JSON.parse(readFileSync(idsFile, 'utf8')) as string[]).map(normalizeKey) : []);
+  const chapterIds = readChapterIds(paths.retranslation);
+  // Template strings live in their own per-language list, not in the catalog.
+  const templateSkip = new Set(robotrekSettings.templates ? templateKeys(robotrekSettings.templates) : []);
 
   const seen = new Set<string>();
   const strings: CatalogString[] = [];
@@ -226,17 +360,19 @@ export function buildCatalogStrings(paths: SourcePaths): BuiltCatalog {
   for (const e of extracted.sort((a, b) => a.key.localeCompare(b.key))) {
     if (seen.has(e.key)) throw new Error(`Duplicate string key ${e.key}`);
     seen.add(e.key);
+    if (templateSkip.has(e.key)) continue;
     const sheet = sheets.get(e.key);
     const retr = retranslated.get(e.key);
-    const chapter = retr?.chapter || (chapter1.has(e.key) ? 'Chapter 1' : 'Unassigned');
+    const chapter = retr?.chapter || chapterIds.get(e.key) || 'Unassigned';
     const s: CatalogString = {
       key: e.key,
       us: e.us,
       scene: e.scene,
       chapter,
       actor: e.actor,
-      kind: kindOf(e.us),
+      kind: kindOf(e.us, e.type),
     };
+    if (e.type !== 'string') s.type = e.type;
     if (e.area) s.area = e.area;
     const jp = japanese.get(e.key) ?? sheet?.jp;
     if (jp) s.jp = jp;

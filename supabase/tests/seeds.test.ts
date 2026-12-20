@@ -40,7 +40,7 @@ describe('generated seeds', () => {
   it('seeds the en reference language with locked winners', async () => {
     const [{ n }] = await t.q<{ n: string }>(
       `select count(*)::text n from public.string_state s join public.languages l on l.id = s.language_id
-       where l.code = 'en' and s.selection_mode = 'locked' and s.selected_variant_id is not null`);
+       where l.code = 'gaialabs' and s.selection_mode = 'locked' and s.selected_variant_id is not null`);
     expect(Number(n)).toBeGreaterThan(100);
     const [{ xp }] = await t.q<{ xp: number }>(`select xp from public.profiles where handle = 'gaia_team'`);
     expect(xp).toBe(0);
@@ -51,7 +51,7 @@ describe('generated seeds', () => {
   it('en winners pass server validation (known data issue: curly apostrophes outside the font)', async () => {
     const bad = await t.q<{ key: string; rule: string }>(
       `select v.string_key as key, public.validate_variant_text(v.game_id, v.string_key, v.text) as rule
-       from public.variants v join public.languages l on l.id = v.language_id where l.code = 'en'
+       from public.variants v join public.languages l on l.id = v.language_id where l.code = 'gaialabs'
          and public.validate_variant_text(v.game_id, v.string_key, v.text) is not null limit 20`);
     // The reference text is imported as-is; the only tolerated deviation is a glyph the font lacks.
     expect(bad.filter((b) => b.rule !== 'bad-char')).toEqual([]);
@@ -85,7 +85,7 @@ describe('TypeScript and SQL validators agree', () => {
     const mismatches: string[] = [];
     for (const r of rows) {
       const ref = strings.find((s) => s.key === r.key)!;
-      const ts = validateVariant(r.text, { settings: robotrekSettings, reference: ref.us, table }).filter((i) => i.severity === 'error');
+      const ts = validateVariant(r.text, { settings: robotrekSettings, reference: ref.us, table, type: ref.type }).filter((i) => i.severity === 'error');
       const tsIds = ts.map((i) => i.id) as string[];
       const sqlOk = r.rule === null;
       const tsOk = tsIds.length === 0;

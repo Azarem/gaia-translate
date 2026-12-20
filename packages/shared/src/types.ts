@@ -56,6 +56,18 @@ export interface GameSettings {
   codes: CodeSpec[];
   /** Width (in glyph cells) assumed for a runtime variable such as the hero name. */
   varWidth: Record<string, number>;
+  /**
+   * Console strings (menus and status screens drawn with the 8×8 console font). They have their own glyphs; the box
+   * comes from the string's own `[BOX:cols,rows,..]` code when it has one, otherwise from `box`.
+   */
+  console?: { charset: string; box: BoxGeometry };
+  /**
+   * Characters the string editor swaps as they are typed or pasted in dialogue strings, such as a straight `"` for the
+   * opening quote the game font draws for it.
+   */
+  typing?: Record<string, string>;
+  /** Speaker and window templates (`[TPL:n]`): kept per language set, outside the string catalog. */
+  templates?: TemplateSpec;
   /** Maximum raw length of one variant. */
   maxLength: number;
   /** What a translator may change among the engine codes of the original text. */
@@ -68,7 +80,38 @@ export interface GameSettings {
   publishPolicy: 'maintainer' | 'admin';
 }
 
+/**
+ * The template list a `[TPL:n]` code reads from. A language set owns its whole list and its bundle rewrites the list
+ * in full (`<list>!`), overriding the original strings in place and adding new ones after them.
+ */
+export interface TemplateSpec {
+  /** Block that holds the list, for `?INCLUDE`. */
+  block: string;
+  /** Label of the pointer list (`string_list_08D86E`). */
+  list: string;
+  /** Labels of the original entries, in list order; entries past these get new labels. */
+  labels: string[];
+  /** Name of the published patch file. It has the same name in every module so a language set's list replaces the base one. */
+  file: string;
+  /** The Japanese ROM's own list, kept for reference only (it has its own entries and order). */
+  jpList?: string;
+}
+
+/** A game's template lists as built from the ROMs (`index.json`). */
+export interface CatalogTemplates {
+  /** North American ROM list: the default of every language set. */
+  na: string[];
+  /** Japanese ROM list (`TemplateSpec.jpList`), for the Japanese base language. */
+  jp: string[];
+}
+
 export type StringKind = 'dialog' | 'name' | 'menu' | 'system';
+
+/**
+ * The game's text encoding a string is written in: `string` (dialogue, `` `...` `` in the assembly) or `console`
+ * (menu and status text, `~...~`). Each has its own glyphs and font.
+ */
+export type StringType = 'string' | 'console';
 
 export interface CatalogString {
   /** Stable key, uppercase hex address without prefix (`05A5B2`). */
@@ -89,6 +132,8 @@ export interface CatalogString {
   map?: string;
   actor: string;
   kind: StringKind;
+  /** Text encoding; omitted for `string`. */
+  type?: StringType;
 }
 
 export interface CatalogIndex {
@@ -100,6 +145,8 @@ export interface CatalogIndex {
   settings: GameSettings;
   /** Hashed file name of the strings payload, relative to the catalog directory. */
   stringsFile: string;
+  /** Template lists of the original ROMs. */
+  templates?: CatalogTemplates;
 }
 
 export type VariantStatus = 'active' | 'hidden' | 'deleted';

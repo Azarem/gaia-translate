@@ -1,7 +1,8 @@
 import clsx from 'clsx';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
-import { Fragment, useMemo, useState } from 'react';
-import { categoryOf, headerOf, lineWidth, paginate, parse, type BoxGeometry, type CodeCategory, type CodeTable, type GameSettings, type Token } from '@gaia-translate/shared';
+import { Fragment, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { boxFor, categoryOf, lineWidth, paginate, parse, settingsFor, type CodeCategory, type CodeTable, type GameSettings, type Token } from '@gaia-translate/shared';
+import type { GameFont } from '@/fonts/index.ts';
 import { IconButton } from './primitives.tsx';
 
 const chipTone: Record<CodeCategory, string> = {
@@ -55,53 +56,104 @@ const palette: Record<string, string> = {
   '4': 'text-emerald-300',
 };
 
-function boxFor(tokens: readonly Token[], settings: GameSettings, table: CodeTable): BoxGeometry {
-  for (const h of headerOf(tokens, table)) {
-    const geo = settings.box.byHeader?.[h.split(':')[0]!];
-    if (geo) return geo;
-  }
-  return settings.box.default;
+/** Console windows: [PAL:4] is the normal gray, [PAL:8] the blue used for values. */
+const consolePalette: Record<string, string> = {
+  '8': 'text-[rgb(49,99,173)]',
+};
+
+/** Font size of `.gt-box` in index.css. The preview shrinks below it only when its column is too narrow. */
+const BOX_FONT = 16;
+const MIN_BOX_FONT = 8;
+
+/**
+ * Shrinks the text box's font so the whole cell grid fits the frame's width instead of being cut off in narrow columns.
+ * The grid is sized in `ch`, so its width follows the font size; the box's padding and border stay fixed.
+ */
+function useFitFont(cols: number) {
+  const frame = useRef<HTMLDivElement>(null);
+  const box = useRef<HTMLDivElement>(null);
+  const grid = useRef<HTMLDivElement>(null);
+  const [size, setSize] = useState(BOX_FONT);
+  useLayoutEffect(() => {
+    const f = frame.current;
+    const b = box.current;
+    const g = grid.current;
+    if (!f || !b || !g) return;
+    const px = (v: string) => parseFloat(v) || 0;
+    const fit = () => {
+      const fs = getComputedStyle(f);
+      const bs = getComputedStyle(b);
+      const avail = f.clientWidth - px(fs.paddingLeft) - px(fs.paddingRight);
+      const chrome = px(bs.paddingLeft) + px(bs.paddingRight) + px(bs.borderLeftWidth) + px(bs.borderRightWidth);
+      const current = px(bs.fontSize) || BOX_FONT;
+      const width = g.offsetWidth;
+      if (width <= 0) return;
+      const next = Math.max(MIN_BOX_FONT, Math.min(BOX_FONT, Math.floor(((avail - chrome) * current) / width)));
+      setSize((prev) => (prev === next ? prev : next));
+    };
+    fit();
+    const observer = new ResizeObserver(fit);
+    observer.observe(f);
+    return () => observer.disconnect();
+  }, [cols]);
+  return { frame, box, grid, style: size === BOX_FONT ? undefined : { fontSize: `${size}px` } };
 }
 
-/** Cell-grid preview of the text in the game's dialogue box, with paging. Lines that do not fit are flagged. */
-export function GameBox({ raw, settings, table, speaker }: { raw: string; settings: GameSettings; table: CodeTable; speaker?: string }) {
+/**
+ * Cell-grid preview of the text in the game's window, with paging, drawn with `font` (which also says whether this is
+ * a dialogue or a console string). Lines that do not fit are flagged. A box cell is 8 px (half an em).
+ */
+export function GameBox({ raw, settings: gameSettings, table, font, speaker }: { raw: string; settings: GameSettings; table: CodeTable; font: GameFont; speaker?: string }) {
+  const settings = useMemo(() => settingsFor(gameSettings, font.type), [gameSettings, font.type]);
+  const isConsole = font.type === 'console';
+  const colors = isConsole ? consolePalette : palette;
   const tokens = useMemo(() => parse(raw), [raw]);
   const pages = useMemo(() => paginate(tokens, table), [tokens, table]);
-  const box = useMemo(() => boxFor(tokens, settings, table), [tokens, settings, table]);
+  const box = useMemo(() => boxFor(tokens, settings, table, font.type), [tokens, settings, table, font.type]);
   const [page, setPage] = useState(0);
   const current = Math.min(page, pages.length - 1);
   const lines = pages[current]?.lines ?? [];
   const overflowRows = lines.length > box.rows;
+  const fitted = useFitFont(box.cols);
 
   // Palette state carries across lines and pages.
   const renderLine = (line: Token[], startPal: string) => {
     let pal = startPal;
     const out = line.map((t, i) => {
-      if (t.t === 'text') return <span key={i} className={palette[pal] ?? 'text-white'}>{t.v}</span>;
+      if (t.t === 'text') return <span key={i} className={colors[pal] ?? (isConsole ? undefined : 'text-white')}>{t.v}</span>;
       const cat = categoryOf(t, table);
       if (t.name === 'PAL') {
         pal = t.arg ?? '0';
         return null;
       }
-      if (cat === 'var') return <span key={i} className="text-white/60">{'▒'.repeat(settings.varWidth[t.name] ?? 4)}</span>;
+      if (cat === 'var') return <span key={i} className={isConsole ? 'opacity-60' : 'text-white/60'}>{'▒'.repeat(settings.varWidth[t.name] ?? 4)}</span>;
       return null;
     });
     return { out, pal };
   };
 
-  let pal = '0';
+  let pal = isConsole ? '4' : '0';
   // Palette at the start of the shown page: replay previous pages.
   for (let p = 0; p < current; p++) for (const l of pages[p]!.lines) pal = renderLine(l, pal).pal;
 
   return (
     <div className="space-y-2">
-      <div className="rounded-xl bg-slate-950 p-3 ring-1 ring-black/20">
-        <div className="gt-box inline-block max-w-full overflow-x-auto rounded-md border-2 border-slate-600 bg-slate-900 px-3 py-2 text-white shadow-inner" aria-label="Preview of the game text box">
-          {speaker && <div className="mb-1 font-sans text-[11px] text-slate-400">{speaker}</div>}
-          <div style={{ width: `${box.cols}ch`, minHeight: `${box.rows}em` }}>
-            {lines.length === 0 && <div className="text-slate-500">(empty)</div>}
+      <div ref={fitted.frame} className="rounded-xl bg-slate-950 p-3 ring-1 ring-black/20">
+        <div
+          ref={fitted.box}
+          style={fitted.style}
+          className={clsx(
+            'gt-box inline-block max-w-full overflow-x-auto rounded-md border-2 px-3 py-2 shadow-inner',
+            font.className,
+            isConsole ? clsx(font.consoleClass, 'border-[var(--gt-console-fg)] bg-[var(--gt-console-bg)] text-[var(--gt-console-fg)]') : 'border-slate-600 bg-slate-900 text-white',
+          )}
+          aria-label={isConsole ? 'Preview of the game menu window' : 'Preview of the game text box'}
+        >
+          {speaker && <div className={clsx('mb-1 font-sans text-[11px]', isConsole ? 'opacity-70' : 'text-slate-400')}>{speaker}</div>}
+          <div ref={fitted.grid} style={{ width: `${box.cols / 2}em`, minHeight: `${box.rows}em` }}>
+            {lines.length === 0 && <div className={isConsole ? 'opacity-60' : 'text-slate-500'}>(empty)</div>}
             {lines.map((line, i) => {
-              const w = lineWidth(line, table, settings.varWidth);
+              const w = lineWidth(line, table, settings.varWidth) * font.cellsPerChar;
               const rendered = renderLine(line, pal);
               pal = rendered.pal;
               return (

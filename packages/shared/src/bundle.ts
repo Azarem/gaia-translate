@@ -1,10 +1,11 @@
-import type { CatalogString } from './types.ts';
+import type { CatalogString, StringType, TemplateSpec } from './types.ts';
 
 /**
  * Language bundle: the files a published language set adds to the game repository.
  *
  *   modules/lang-<code>/language.json
  *   modules/lang-<code>/strings/lang_<code>_<scene>.patch.asm
+ *   modules/lang-<code>/templates.patch.asm      (when the game has templates)
  *
  * Each patch file has the same shape as the hand written chapter patches:
  *
@@ -13,7 +14,8 @@ import type { CatalogString } from './types.ts';
  *
  * File names are prefixed with the language code because the rebuild layers files by *name*:
  * a later module file with the same name replaces the earlier one entirely (see
- * gaia-core/docs/patch-development.md "File Layering and Replacement").
+ * gaia-core/docs/patch-development.md "File Layering and Replacement"). The template file is the exception: it has
+ * the same name in every module, so a language set's full template list replaces the one in `base`.
  */
 
 export interface BundleWinner {
@@ -28,6 +30,12 @@ export interface BundleLanguage {
   name: string;
   nativeName?: string;
   game: string;
+}
+
+/** A language set's template list, written as a full rewrite of the game's template list. */
+export interface BundleTemplates {
+  spec: TemplateSpec;
+  texts: readonly string[];
 }
 
 export interface BundleFile {
@@ -52,15 +60,58 @@ export function moduleName(code: string): string {
   return `lang-${code.toLowerCase()}`;
 }
 
-/** Language codes become part of module and file names: keep them boring. */
+/**
+ * Language codes are unique URL slugs chosen by the set's creator (`gaialabs`, `pt-br-casual`): lower-case letters and
+ * digits in hyphen-separated words, 2-40 characters. They become module and file names, so nothing else is allowed.
+ * Mirrors `public.is_language_slug` in the database.
+ */
 export function isValidLanguageCode(code: string): boolean {
-  return /^[a-z]{2,3}(-[a-z0-9]{2,8})*$/.test(code);
+  return /^[a-z0-9]+(-[a-z0-9]+)*$/.test(code) && code.length >= 2 && code.length <= 40;
 }
 
-export function escapeAsmString(text: string): string {
+/** BCP 47 language tag of a set (`en`, `ja`, `pt-br`): the language it is written in, which picks the game font. */
+export function isValidLocale(locale: string): boolean {
+  return /^[a-z]{2,3}(-[a-z0-9]{2,8})*$/.test(locale);
+}
+
+export function escapeAsmString(text: string, type?: StringType): string {
   if (text.includes('`')) throw new Error('Text contains a backtick');
+  if (type === 'console' && text.includes('~')) throw new Error('Console text contains a tilde');
   if (/[\r\n]/.test(text)) throw new Error('Text contains a newline');
   return text;
+}
+
+/** Most entries a template list may have (`[TPL:n]` takes one byte). */
+export const MAX_TEMPLATES = 0x80;
+
+/**
+ * The template patch: the list rewritten in full, the original entries overridden in place and further entries added
+ * after the last original one (chained inserts into the same block).
+ */
+export function emitTemplates(language: BundleLanguage, templates: BundleTemplates): string {
+  const { spec, texts } = templates;
+  if (texts.length === 0) throw new Error('A template list needs at least one entry');
+  if (texts.length > MAX_TEMPLATES) throw new Error(`At most ${MAX_TEMPLATES} templates`);
+  const hex = (i: number) => i.toString(16).toUpperCase().padStart(2, '0');
+  const label = (i: number) => spec.labels[i] ?? `template_${hex(i)}`;
+  const width = Math.max(...texts.map((_, i) => label(i).length)) + 1;
+  const lines = [
+    BUNDLE_HEADER,
+    `; Language: ${language.name} (${language.code}), templates ([TPL:n] reads entry n)`,
+    '',
+    `?INCLUDE '${spec.block}'`,
+    '',
+    `${spec.list}! [`,
+    ...texts.map((_, i) => `    &${label(i).padEnd(width)};${hex(i)}`),
+    ']',
+    '',
+  ];
+  // Overrides first (each sets the insert cursor), then the new entries, which land after the last original string.
+  const kept = Math.min(texts.length, spec.labels.length);
+  for (let i = 0; i < kept; i++) lines.push(`${label(i)}! \`${escapeAsmString(texts[i]!)}\``);
+  for (let i = kept; i < texts.length; i++) lines.push(`${label(i)} \`${escapeAsmString(texts[i]!)}\``);
+  lines.push('');
+  return lines.join('\n');
 }
 
 function scenePart(scene: string): string {
@@ -75,11 +126,12 @@ export async function sha256Hex(input: string): Promise<string> {
 
 export async function emitBundle(
   language: BundleLanguage,
-  catalog: readonly Pick<CatalogString, 'key' | 'actor' | 'scene'>[],
+  catalog: readonly Pick<CatalogString, 'key' | 'actor' | 'scene' | 'type'>[],
   winners: readonly BundleWinner[],
+  templates?: BundleTemplates,
 ): Promise<BundleResult> {
   const index = new Map(catalog.map((c) => [c.key, c]));
-  const byScene = new Map<string, { actor: string; key: string; text: string }[]>();
+  const byScene = new Map<string, { actor: string; key: string; text: string; type?: StringType }[]>();
   const credits = new Set<string>();
   let count = 0;
 
@@ -87,7 +139,7 @@ export async function emitBundle(
     const entry = index.get(w.key);
     if (!entry) throw new Error(`String ${w.key} is not in the ${language.game} catalog`);
     const list = byScene.get(entry.scene) ?? [];
-    list.push({ actor: entry.actor, key: w.key, text: escapeAsmString(w.text) });
+    list.push({ actor: entry.actor, key: w.key, text: escapeAsmString(w.text, entry.type), type: entry.type });
     byScene.set(entry.scene, list);
     if (w.author) credits.add(w.author);
     count++;
@@ -107,7 +159,7 @@ export async function emitBundle(
         lines.push(sep, `?INCLUDE '${item.actor}'`, sep);
         actor = item.actor;
       }
-      lines.push(`string_${item.key}! \`${item.text}\``);
+      lines.push(item.type === 'console' ? `consolestring_${item.key}! ~${item.text}~` : `string_${item.key}! \`${item.text}\``);
     }
     lines.push('');
     files.push({ path: `${mod}/strings/lang_${language.code.toLowerCase().replace(/-/g, '_')}_${scenePart(scene)}.patch.asm`, content: lines.join('\n') });
@@ -123,6 +175,7 @@ export async function emitBundle(
     total: catalog.length,
     credits: sortedCredits,
   };
+  if (templates) files.push({ path: `${mod}/${templates.spec.file}`, content: emitTemplates(language, templates) });
   files.unshift({ path: `${mod}/language.json`, content: `${JSON.stringify(info, null, 2)}\n` });
   files.sort((a, b) => a.path.localeCompare(b.path));
 

@@ -5,6 +5,7 @@ import { useState, type ReactNode } from 'react';
 import { Link, useLocation } from 'react-router';
 import { api } from '@/lib/api.ts';
 import { STATUS_LABEL, statusOf } from '@/lib/format.ts';
+import { gameFont } from '@/fonts/index.ts';
 import { GameBox, RawText } from '@/ui/GameText.tsx';
 import { PersonLink } from '@/ui/people.tsx';
 import { Badge, Card, IconButton, Spinner } from '@/ui/primitives.tsx';
@@ -128,7 +129,7 @@ export function StringDetail({ keyName }: { keyName: string }) {
         <div className="mb-3 rounded-lg bg-surface-2 p-2.5">
           <RawText raw={s.us} table={catalog.table} />
         </div>
-        <GameBox raw={s.us} settings={catalog.index.settings} table={catalog.table} speaker={s.actor || undefined} />
+        <GameBox raw={s.us} settings={catalog.index.settings} table={catalog.table} font={gameFont(catalog.index.game, 'en', s.type)} speaker={s.actor || undefined} />
       </RefCard>
 
       <RefCard title={`Selected for ${language.name}`}>
@@ -139,7 +140,7 @@ export function StringDetail({ keyName }: { keyName: string }) {
             <div className="mb-3 rounded-lg bg-surface-2 p-2.5">
               <RawText raw={selected.text} table={catalog.table} />
             </div>
-            <GameBox raw={selected.text} settings={catalog.index.settings} table={catalog.table} speaker={s.actor || undefined} />
+            <GameBox raw={selected.text} settings={catalog.index.settings} table={catalog.table} font={gameFont(catalog.index.game, language.locale, s.type)} speaker={s.actor || undefined} />
             <div className="mt-2 flex items-center justify-between text-xs text-muted">
               <PersonLink person={selected.author} credit={selected.credit} showLevel={false} />
               <span>
@@ -167,7 +168,10 @@ export function StringDetail({ keyName }: { keyName: string }) {
       )}
       {s.jp && (
         <RefCard title="Japanese">
-          <RawText raw={s.jp} table={catalog.table} />
+          <div className="mb-3 rounded-lg bg-surface-2 p-2.5">
+            <RawText raw={s.jp} table={catalog.table} />
+          </div>
+          <GameBox raw={s.jp} settings={catalog.index.settings} table={catalog.table} font={gameFont(catalog.index.game, 'ja', s.type)} />
         </RefCard>
       )}
       {s.en && (

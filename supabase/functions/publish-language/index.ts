@@ -39,9 +39,9 @@ Deno.serve((req) =>
       const db = adminClient();
       const { data: game, error: gameError } = await db.from('games').select('id').eq('slug', slug).single();
       if (gameError || !game) throw new Error(`Unknown game ${slug}`);
-      const rows: { key: string; scene: string; actor: string }[] = [];
+      const rows: { key: string; scene: string; actor: string; type: 'string' | 'console' }[] = [];
       for (let from = 0; ; from += 1000) {
-        const { data, error } = await db.from('catalog_strings').select('key, scene, actor').eq('game_id', game.id).order('key').range(from, from + 999);
+        const { data, error } = await db.from('catalog_strings').select('key, scene, actor, type').eq('game_id', game.id).order('key').range(from, from + 999);
         if (error) throw new Error(error.message);
         rows.push(...(data ?? []));
         if (!data || data.length < 1000) break;
