@@ -30,8 +30,13 @@ For each project:
    supabase link --project-ref <ref>
    supabase db push
    psql -v ON_ERROR_STOP=1 "$DB_URL" -f supabase/seed/robotrek_catalog.sql   # games + catalog_strings (idempotent)
+   psql -v ON_ERROR_STOP=1 "$DB_URL" -f supabase/seed/robotrek_base.sql      # North American + Japanese base languages (idempotent)
    psql -v ON_ERROR_STOP=1 "$DB_URL" -f supabase/seed/robotrek_en.sql        # the `en` reference language (idempotent)
    ```
+   Use the PostgreSQL client (`psql` from a PostgreSQL install, e.g. `winget install -e --id PostgreSQL.PostgreSQL.17`
+   on Windows), not `npx psql`, which is an unrelated npm package. A `WarnSendingBroadcastMessage: no partition of
+   relation "messages"` warning is harmless: the rows are inserted; only the live broadcast is dropped because Realtime
+   has not created today's partition yet.
    Each file is one transaction: if any statement fails, nothing is inserted, so check that `select count(*) from
    public.catalog_strings` returns about 2,000 afterwards. `DB_URL` is the *Connection string* from *Project Settings > Database* (session pooler is fine).
 5. Store the two values the scheduled jobs need in Vault (SQL editor). These are separate from the Edge Function
