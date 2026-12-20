@@ -29,10 +29,11 @@ For each project:
    ```bash
    supabase link --project-ref <ref>
    supabase db push
-   psql "$DB_URL" -f supabase/seed/robotrek_catalog.sql   # games + catalog_strings (idempotent)
-   psql "$DB_URL" -f supabase/seed/robotrek_en.sql        # the `en` reference language (idempotent)
+   psql -v ON_ERROR_STOP=1 "$DB_URL" -f supabase/seed/robotrek_catalog.sql   # games + catalog_strings (idempotent)
+   psql -v ON_ERROR_STOP=1 "$DB_URL" -f supabase/seed/robotrek_en.sql        # the `en` reference language (idempotent)
    ```
-   `DB_URL` is the *Connection string* from *Project Settings > Database* (session pooler is fine).
+   Each file is one transaction: if any statement fails, nothing is inserted, so check that `select count(*) from
+   public.catalog_strings` returns about 2,000 afterwards. `DB_URL` is the *Connection string* from *Project Settings > Database* (session pooler is fine).
 5. Store the two values the scheduled jobs need in Vault (SQL editor). These are separate from the Edge Function
    secrets set with `supabase secrets set` (those live under *Edge Functions > Secrets*, not in Vault). Use the
    **legacy `service_role` key** (the JWT starting with `eyJ`, under *Project Settings > API Keys > Legacy API keys*):
