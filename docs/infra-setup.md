@@ -26,6 +26,9 @@ Do each step for **staging** first, then repeat for **production**.
       three Robotrek seeds. The slug migration renames the seeded sets (`en-us` → `north-america`, `ja` → `japan`,
       `en` → `gaialabs`) and turns on publishing for GaiaLabs Retranslation with the target `lang-gaialabs` unless an
       admin already set one.
+- [ ] Apply `20261220000018_language_owners.sql` (several owners per language). Then, as an admin, open
+      *Administration > Languages and owners* and add a real owner to GaiaLabs Retranslation; once one exists, remove the
+      `gaia_team` placeholder from its Team tab. Reseeding never re-adds the placeholder while a real owner exists.
 - [ ] End-to-end publish test (section 7, step 5). The base languages (North America, Japan) never publish.
 - [ ] Staging project (`gaia-translate-staging`): not created; everything above was done on production only.
 - [ ] Discord (section 3): no application, public key or webhooks yet.

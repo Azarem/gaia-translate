@@ -54,3 +54,33 @@ describe('format', () => {
     expect(slugify('  Pt-BR (Brazil)! ')).toBe('pt-br-brazil');
   });
 });
+
+describe('createZip', () => {
+  it('writes stored entries with UTF-8 names that unzip tools read back', async () => {
+    const { crc32, createZip } = await import('./zip.ts');
+    expect(crc32(new TextEncoder().encode('hello')).toString(16)).toBe('3610a686');
+    const zip = createZip([
+      { path: 'lang-xx/language.json', content: '{}\n' },
+      { path: 'lang-xx/strings/lang_xx_town.patch.asm', content: 'string_05A5B2! `Héllo “there”`' },
+    ]);
+    const v = new DataView(zip.buffer);
+    expect(v.getUint32(0, true)).toBe(0x04034b50);
+    const end = zip.length - 22;
+    expect(v.getUint32(end, true)).toBe(0x06054b50);
+    expect(v.getUint16(end + 10, true)).toBe(2);
+    // Walk the central directory and read each entry back from its local header.
+    let at = v.getUint32(end + 16, true);
+    const dec = new TextDecoder();
+    const out: Record<string, string> = {};
+    for (let i = 0; i < 2; i++) {
+      const nameLen = v.getUint16(at + 28, true);
+      const name = dec.decode(zip.subarray(at + 46, at + 46 + nameLen));
+      const local = v.getUint32(at + 42, true);
+      const size = v.getUint32(local + 18, true);
+      const start = local + 30 + v.getUint16(local + 26, true);
+      out[name] = dec.decode(zip.subarray(start, start + size));
+      at += 46 + nameLen;
+    }
+    expect(out['lang-xx/strings/lang_xx_town.patch.asm']).toBe('string_05A5B2! `Héllo “there”`');
+  });
+});

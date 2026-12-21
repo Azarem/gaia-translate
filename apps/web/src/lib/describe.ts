@@ -18,6 +18,8 @@ export function describeNotification(n: NotificationDto): { text: string; href: 
       return { text: `New comment on your variant for ${key} in ${name}.`, href: where };
     case 'comment_reply':
       return { text: `Someone replied to your comment on ${key} in ${name}.`, href: where };
+    case 'language_added':
+      return { text: `An admin added you to ${str(n.payload.name) || name} as ${str(n.payload.role)}.`, href: base ?? '/' };
     case 'language_invite':
       return { text: `You were invited to ${str(n.payload.name) || name} as ${str(n.payload.role)}.`, href: '/' };
     case 'report_resolved':

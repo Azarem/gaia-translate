@@ -49,7 +49,10 @@ export interface LanguageCard {
   sort_order: number;
   updated_at: string;
   last_published_at: string | null;
+  /** Primary owner (null for base languages). */
   owner: Pick<PersonRef, 'handle' | 'display_name' | 'avatar_url'> | null;
+  /** Every active owner, primary first. A language can have several owners with the same rights. */
+  owners: Pick<PersonRef, 'handle' | 'display_name' | 'avatar_url'>[];
   my_role: Role | null;
   total: number;
   with_variants: number;

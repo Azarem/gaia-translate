@@ -1,9 +1,10 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Ban, ShieldCheck } from 'lucide-react';
+import { Ban, Crown, ShieldCheck, UserPlus } from 'lucide-react';
 import { useState } from 'react';
 import { Link } from 'react-router';
 import { useAuth } from '@/auth/AuthProvider.tsx';
 import { api } from '@/lib/api.ts';
+import type { LanguageCard } from '@/lib/types.ts';
 import { DISCORD_EVENTS } from '@/pages/settings/IntegrationsTab.tsx';
 import { Badge, Button, Card, EmptyState, Field, Input, Select, Spinner } from '@/ui/primitives.tsx';
 import { useToast } from '@/ui/toast.tsx';
@@ -142,6 +143,89 @@ function GlobalDiscord() {
   );
 }
 
+/** Every language of a game, private ones included, with its owners. Admins add owners here or open the team page. */
+function Languages() {
+  const games = useQuery({ queryKey: ['games'], queryFn: api.games });
+  const [game, setGame] = useState('robotrek');
+  const langs = useQuery({ queryKey: ['languages', game, 'admin'], queryFn: () => api.languages(game) });
+  return (
+    <Card className="p-4">
+      <div className="mb-1 flex items-center justify-between gap-3">
+        <h2 className="font-semibold">Languages and owners</h2>
+        <Select aria-label="Game" className="h-8 w-auto text-xs" value={game} onChange={(e) => setGame(e.target.value)}>
+          {(games.data ?? [{ slug: 'robotrek', name: 'Robotrek' }]).map((g) => (
+            <option key={g.slug} value={g.slug}>
+              {g.name}
+            </option>
+          ))}
+        </Select>
+      </div>
+      <p className="mb-3 text-sm text-muted">A language can have several owners; each can change its settings, team and publishing. Owners you add here join right away.</p>
+      {langs.isPending && <Spinner />}
+      <ul className="divide-y divide-line">
+        {langs.data?.map((l) => <LanguageRow key={l.id} game={game} language={l} />)}
+      </ul>
+    </Card>
+  );
+}
+
+function LanguageRow({ game, language: l }: { game: string; language: LanguageCard }) {
+  const qc = useQueryClient();
+  const toast = useToast();
+  const [handle, setHandle] = useState('');
+  const add = useMutation({
+    mutationFn: () => api.invite(l.id, handle.replace(/^@/, ''), 'owner'),
+    onSuccess: async () => {
+      setHandle('');
+      toast.show('Owner added.', 'success');
+      await qc.invalidateQueries({ queryKey: ['languages'] });
+      await qc.invalidateQueries({ queryKey: ['members', l.id] });
+    },
+    onError: (e) => toast.error(e),
+  });
+  const base = `/g/${game}/${l.code}`;
+  return (
+    <li className="flex flex-wrap items-center gap-x-3 gap-y-2 py-2.5 text-sm">
+      <div className="min-w-0 flex-1">
+        <div className="flex flex-wrap items-center gap-2">
+          <Link to={base} className="font-medium hover:underline">
+            {l.name}
+          </Link>
+          <span className="font-mono text-xs text-muted">{l.code}</span>
+          {l.base ? <Badge>Original</Badge> : <Badge tone={l.status === 'active' ? 'good' : 'neutral'}>{l.status}</Badge>}
+          {!l.base && l.visibility !== 'public' && <Badge tone="warn">{l.visibility}</Badge>}
+          {l.publish_target && <span className="font-mono text-xs text-muted">modules/{l.publish_target}</span>}
+        </div>
+        {!l.base && (
+          <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-xs text-muted">
+            <Crown className="size-3" />
+            {l.owners.length === 0 ? 'No owner' : l.owners.map((o) => `@${o.handle}`).join(', ')}
+          </div>
+        )}
+      </div>
+      {!l.base && (
+        <>
+          <form
+            className="flex items-center gap-2"
+            onSubmit={(e) => {
+              e.preventDefault();
+              add.mutate();
+            }}
+          >
+            <Input aria-label={`New owner of ${l.name}`} className="h-8 w-36 text-xs" placeholder="@handle" required value={handle} onChange={(e) => setHandle(e.target.value.toLowerCase())} />
+            <Button size="sm" type="submit" icon={<UserPlus className="size-4" />} loading={add.isPending}>
+              Add owner
+            </Button>
+          </form>
+          <Link to={`${base}/settings/members`} className="text-xs text-brand hover:underline">
+            Team
+          </Link>
+        </>
+      )}
+    </li>
+  );
+}
+
 export default function Admin() {
   const { profile, status } = useAuth();
   if (status === 'loading') return <Spinner className="mx-auto my-24 size-8" />;
@@ -150,6 +234,7 @@ export default function Admin() {
     <div className="mx-auto max-w-5xl space-y-4 px-4 py-6 sm:py-10">
       <h1 className="text-2xl font-bold tracking-tight">Administration</h1>
       <Overview />
+      <Languages />
       <GlobalDiscord />
       <Users />
     </div>

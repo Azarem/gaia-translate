@@ -321,6 +321,64 @@ describe('visibility and privileges', () => {
   });
 });
 
+describe('several owners', () => {
+  it('lets owners add co-owners with the same rights and keeps one owner', async () => {
+    const a = await t.addUser(`Ca`);
+    const b = await t.addUser(`Cb`);
+    const m = await t.addUser(`Cm`);
+    const lang = await newLanguage(t, a, code());
+    await t.rpc(a, 'invite_member', [lang, t.handle(b), 'owner']);
+    expect(await t.rpc(b, 'member_role', [lang])).toBeNull();
+    await t.rpc(b, 'respond_invite', [lang, true]);
+    expect(await t.rpc(b, 'member_role', [lang])).toBe('owner');
+    // The co-owner can do owner-only things.
+    await expect(t.rpc(b, 'update_language', [lang, JSON.stringify({ visibility: 'unlisted' }), null])).resolves.toBeDefined();
+    await t.rpc(b, 'invite_member', [lang, t.handle(m), 'maintainer']);
+    await t.rpc(m, 'respond_invite', [lang, true]);
+    // Maintainers cannot grant or take ownership.
+    await expect(t.rpc(m, 'set_member_role', [lang, m, 'owner'])).rejects.toThrow(/forbidden/);
+    await expect(t.rpc(m, 'remove_member', [lang, a])).rejects.toThrow(/forbidden/);
+    // An owner steps the first owner down; the primary owner moves along.
+    await t.rpc(b, 'set_member_role', [lang, a, 'maintainer']);
+    const row = (await t.q<{ owner_id: string }>(`select owner_id from public.languages where id = $1`, [lang]))[0]!;
+    expect(row.owner_id).toBe(b);
+    // The last owner can neither step down nor leave.
+    await expect(t.rpc(b, 'set_member_role', [lang, b, 'maintainer'])).rejects.toThrow(/last_owner/);
+    await expect(t.rpc(b, 'remove_member', [lang, b])).rejects.toThrow(/last_owner/);
+    await t.rpc(b, 'set_member_role', [lang, m, 'owner']);
+    await t.rpc(b, 'remove_member', [lang, b]);
+    expect((await t.q<{ owner_id: string }>(`select owner_id from public.languages where id = $1`, [lang]))[0]!.owner_id).toBe(m);
+    const cards = await t.rpc<{ id: string; owners: { handle: string }[] }[]>(m, 'list_languages', ['robotrek']);
+    expect(cards.find((c) => c.id === lang)!.owners.map((o) => o.handle)).toEqual([t.handle(m)]);
+  });
+
+  it('lets admins add owners directly and replace a placeholder owner', async () => {
+    const placeholder = await t.addUser(`Ph`);
+    const admin = await t.addUser(`Ad`, { admin: true });
+    const real = await t.addUser(`Re`);
+    const lang = await newLanguage(t, placeholder, code());
+    await t.rpc(admin, 'invite_member', [lang, `@${t.handle(real)}`, 'owner']);
+    expect(await t.rpc(real, 'member_role', [lang])).toBe('owner');
+    await t.rpc(admin, 'remove_member', [lang, placeholder]);
+    expect((await t.q<{ owner_id: string }>(`select owner_id from public.languages where id = $1`, [lang]))[0]!.owner_id).toBe(real);
+    // Past the permission check: only the empty selection stops the publish.
+    await expect(t.rpc(real, 'request_publish', [lang, null])).rejects.toThrow(/nothing_to_publish/);
+  });
+
+  it('keeps co-owned languages alive when an owner deletes their account', async () => {
+    const a = await t.addUser(`Da`);
+    const b = await t.addUser(`Db`);
+    const admin = await t.addUser(`Dd`, { admin: true });
+    const lang = await newLanguage(t, a, code());
+    await t.rpc(admin, 'invite_member', [lang, t.handle(b), 'owner']);
+    await t.asService(() => t.db.query(`select public.anonymize_user($1)`, [a]));
+    // Test ids share their first 12 hex digits, so free the "former_" handle for the account deletion test.
+    await t.q(`update public.profiles set handle = $2 where id = $1`, [a, `gone${t.handle(a)}`]);
+    const row = (await t.q<{ owner_id: string; status: string }>(`select owner_id, status from public.languages where id = $1`, [lang]))[0]!;
+    expect(row).toEqual({ owner_id: b, status: 'active' });
+  });
+});
+
 describe('rate limits', () => {
   it('stops floods of submissions', async () => {
     const o = await t.addUser(`Rl`);

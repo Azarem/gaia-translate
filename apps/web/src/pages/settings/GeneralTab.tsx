@@ -25,9 +25,8 @@ export function GeneralTab({ language, perms, game }: TabProps) {
   const [fallback, setFallback] = useState(language.fallback_language_id ?? '');
   const [visibility, setVisibility] = useState<Visibility>(language.visibility);
   const [status, setStatus] = useState<LanguageStatus>(language.status);
-  const others = useQuery({ queryKey: ['languages', game, null], queryFn: () => api.languages(game), enabled: perms.isOwner });
+  const others = useQuery({ queryKey: ['languages', game, null], queryFn: () => api.languages(game), enabled: perms.canOwn });
 
-  const owner = perms.isOwner || perms.role === null; // admins have no role but can manage everything
   return (
     <div className="space-y-4">
       <Panel title="Basics">
@@ -56,8 +55,8 @@ export function GeneralTab({ language, perms, game }: TabProps) {
         </form>
       </Panel>
 
-      {owner && (
-        <Panel title="Availability" description="Only the owner can change these.">
+      {perms.canOwn && (
+        <Panel title="Availability" description="Only owners and site admins can change these.">
           <form
             className="space-y-4"
             onSubmit={(e) => {

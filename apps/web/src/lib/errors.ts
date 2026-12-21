@@ -44,6 +44,8 @@ const MESSAGES: Record<string, string> = {
   invalid_webhook: 'That does not look like a Discord webhook URL.',
   already_reported: 'You already reported this.',
   owner_cannot_leave: 'Owners must transfer ownership first.',
+  last_owner: 'A language needs at least one owner. Make someone else an owner first.',
+  invalid_role: 'That role does not exist.',
   banned: 'Your account is restricted.',
   invalid_import: 'The import file is not valid.',
 };

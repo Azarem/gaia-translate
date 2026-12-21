@@ -12,6 +12,9 @@ export interface Permissions {
   canVote: boolean;
   canManage: boolean;
   isOwner: boolean;
+  isAdmin: boolean;
+  /** Owner or site admin: may change availability, publishing target and grant the owner and maintainer roles. */
+  canOwn: boolean;
   frozen: boolean;
 }
 
@@ -27,6 +30,8 @@ export function permissionsOf(lang: Language, signedIn: boolean, banned: boolean
     canVote: live && lang.status !== 'archived',
     canManage: signedIn && !lang.base && (role === 'owner' || role === 'maintainer' || isAdmin),
     isOwner: role === 'owner',
+    isAdmin,
+    canOwn: signedIn && !lang.base && (role === 'owner' || isAdmin),
     frozen: lang.status === 'frozen',
   };
 }

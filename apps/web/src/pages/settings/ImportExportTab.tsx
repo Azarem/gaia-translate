@@ -1,8 +1,9 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { Download, FileCode2, Upload } from 'lucide-react';
+import { Download, FileArchive, FileCode2, Upload } from 'lucide-react';
 import { useRef, useState } from 'react';
-import { emitBundle, type BundleResult } from '@gaia-translate/shared';
+import type { BundleResult } from '@gaia-translate/shared';
 import { api } from '@/lib/api.ts';
+import { buildLanguageBundle, downloadBlob, languagePackZip } from '@/lib/bundle.ts';
 import { useCatalog } from '@/lib/catalog.ts';
 import { downloadFile } from '@/lib/format.ts';
 import { Button, Dialog, Field, Input } from '@/ui/primitives.tsx';
@@ -41,15 +42,21 @@ export function ImportExportTab({ language, perms, game }: TabProps) {
   });
   const buildPreview = useMutation({
     mutationFn: async () => {
-      const data = await api.exportLanguage(language.id);
       if (!catalog.data) throw new Error('The catalog is still loading.');
-      return emitBundle(
-        { code: language.code, name: language.name, nativeName: language.native_name ?? undefined, game },
-        catalog.data.strings,
-        data.strings.map((s) => ({ key: s.key, text: s.text, author: s.credit ?? undefined })),
-      );
+      return buildLanguageBundle(language, game, catalog.data);
     },
     onSuccess: setPreview,
+    onError: (e) => toast.error(e),
+  });
+  const exportZip = useMutation({
+    mutationFn: async () => {
+      if (!catalog.data) throw new Error('The catalog is still loading.');
+      return buildLanguageBundle(language, game, catalog.data);
+    },
+    onSuccess: (bundle) => {
+      if (bundle.count === 0) toast.show('No string has a selected translation yet, so the pack only changes templates.', 'info');
+      downloadBlob(`${game}-${language.code}.zip`, languagePackZip(bundle));
+    },
     onError: (e) => toast.error(e),
   });
   const importer = useMutation({
@@ -65,8 +72,23 @@ export function ImportExportTab({ language, perms, game }: TabProps) {
 
   return (
     <div className="space-y-4">
-      <Panel title="Export" description="Download the currently selected translation of every string, or preview the files that would be published.">
+      <Panel
+        title="Export"
+        description={
+          <>
+            Download the currently selected translation of every string, or preview the files that would be published. The language pack (.zip) holds those same
+            files: choose it in the folder selection of the{' '}
+            <a className="text-brand hover:underline" href="https://robotrek.ing/" target="_blank" rel="noreferrer">
+              robotrek.ing
+            </a>{' '}
+            patcher to try the latest text without publishing.
+          </>
+        }
+      >
         <div className="flex flex-wrap gap-2">
+          <Button variant="primary" icon={<FileArchive className="size-4" />} loading={exportZip.isPending} disabled={!catalog.data} onClick={() => exportZip.mutate()}>
+            Download language pack (.zip)
+          </Button>
           <Button icon={<Download className="size-4" />} loading={exportJson.isPending} onClick={() => exportJson.mutate()}>
             Download JSON
           </Button>

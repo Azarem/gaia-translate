@@ -1,9 +1,9 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ExternalLink, GitPullRequest, Rocket } from 'lucide-react';
 import { useState } from 'react';
-import { emitBundle } from '@gaia-translate/shared';
 import { useAuth } from '@/auth/AuthProvider.tsx';
 import { api } from '@/lib/api.ts';
+import { buildLanguageBundle } from '@/lib/bundle.ts';
 import { useCatalog } from '@/lib/catalog.ts';
 import { pct, timeAgo } from '@/lib/format.ts';
 import { supabase } from '@/lib/supabase.ts';
@@ -48,17 +48,7 @@ export function PublishTab({ language, perms, game }: TabProps) {
   const refresh = () => qc.invalidateQueries({ queryKey: ['publish', language.id] });
 
   const preview = useMutation({
-    mutationFn: async () => {
-      const data = await api.exportLanguage(language.id);
-      return emitBundle(
-        { code: language.code, name: language.name, nativeName: language.native_name ?? undefined, game },
-        catalog.data!.strings,
-        data.strings.map((s) => ({ key: s.key, text: s.text, author: s.credit ?? undefined })),
-        catalog.data!.index.settings.templates && language.templates_effective?.length
-          ? { spec: catalog.data!.index.settings.templates, texts: language.templates_effective }
-          : undefined,
-      );
-    },
+    mutationFn: () => buildLanguageBundle(language, game, catalog.data!),
     onError: (e) => toast.error(e),
   });
 
@@ -130,14 +120,14 @@ export function PublishTab({ language, perms, game }: TabProps) {
                 Preview files
               </Button>
             </div>
-            {!language.publish_target && !(perms.isOwner || profile?.role === 'admin') && (
-              <p className="text-sm text-bad">Publishing is turned off for this language. Ask its owner or a site admin to turn it on.</p>
+            {!language.publish_target && !perms.canOwn && (
+              <p className="text-sm text-bad">Publishing is turned off for this language. Ask one of its owners or a site admin to turn it on.</p>
             )}
           </div>
         )}
       </Panel>
 
-      {(perms.isOwner || profile?.role === 'admin') && <TargetPanel key={language.publish_target ?? ''} language={language} perms={perms} game={game} isAdmin={profile?.role === 'admin'} />}
+      {perms.canOwn && <TargetPanel key={language.publish_target ?? ''} language={language} perms={perms} game={game} isAdmin={profile?.role === 'admin'} />}
 
       <Panel title="History">
         {jobs.isPending && <Spinner />}
@@ -242,7 +232,7 @@ function TargetPanel({ language, isAdmin }: TabProps & { isAdmin: boolean }) {
         }}
       >
         {isAdmin ? (
-          <Field label="Module folder" htmlFor="pub-target" hint="Lowercase letters, digits, - and _. Only site admins can use a name other than the default. Never point this at the base module: publishing replaces the whole folder.">
+          <Field label="Module folder" htmlFor="pub-target" hint="Lowercase letters, digits, - and _. Only site admins can use a name other than the default. Publishing replaces the whole folder, so only the set that owns it may use base (gaialabs).">
             <Input id="pub-target" className="font-mono" value={target} maxLength={41} onChange={(e) => setTarget(e.target.value.trim().toLowerCase())} />
           </Field>
         ) : (

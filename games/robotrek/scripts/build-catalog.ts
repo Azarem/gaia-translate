@@ -108,7 +108,8 @@ const enSql = [
   '-- The set publishes the base module itself. Earlier seeds used lang-gaialabs (or nothing); keep any other target an admin chose.',
   `update public.languages l set publish_target = 'base' from public.games g where g.id = l.game_id and g.slug = 'robotrek' and l.code = 'gaialabs' and (l.publish_target is null or l.publish_target = 'lang-gaialabs');`,
   `update public.languages l set templates = ${jsonb(baseTemplates)} from public.games g where g.id = l.game_id and g.slug = 'robotrek' and l.code = 'gaialabs' and l.templates is null;`,
-  `insert into public.language_members (language_id, user_id, role) select l.id, '${SYSTEM_USER}', 'owner' from public.languages l join public.games g on g.id = l.game_id where g.slug = 'robotrek' and l.code = 'gaialabs' on conflict do nothing;`,
+  // Placeholder owner until an admin adds a real one; a later reseed leaves the real owners alone.
+  `insert into public.language_members (language_id, user_id, role) select l.id, '${SYSTEM_USER}', 'owner' from public.languages l join public.games g on g.id = l.game_id where g.slug = 'robotrek' and l.code = 'gaialabs' and not exists (select 1 from public.language_members m where m.language_id = l.id and m.role = 'owner' and m.state = 'active') on conflict do nothing;`,
   '',
   'insert into public.variants (language_id, string_key, author_id, text, origin, credit)',
   `select l.id, v.key, null, v.text, 'imported', 'RobotrekRetranslated' from public.languages l join public.games g on g.id = l.game_id and g.slug = 'robotrek', (values`,

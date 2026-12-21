@@ -91,9 +91,9 @@ export const api = {
 
   // Membership
   members: (id: string) => rpc<MemberDto[]>('list_members', { p_language: id }),
-  invite: (id: string, handle: string, role: Exclude<Role, 'owner'>) => rpc<void>('invite_member', { p_language: id, p_handle: handle, p_role: role }),
+  invite: (id: string, handle: string, role: Role) => rpc<void>('invite_member', { p_language: id, p_handle: handle, p_role: role }),
   respondInvite: (id: string, accept: boolean) => rpc<void>('respond_invite', { p_language: id, p_accept: accept }),
-  setMemberRole: (id: string, user: string, role: Exclude<Role, 'owner'>) => rpc<void>('set_member_role', { p_language: id, p_user: user, p_role: role }),
+  setMemberRole: (id: string, user: string, role: Role) => rpc<void>('set_member_role', { p_language: id, p_user: user, p_role: role }),
   removeMember: (id: string, user: string) => rpc<void>('remove_member', { p_language: id, p_user: user }),
   transferOwnership: (id: string, handle: string) => rpc<void>('transfer_ownership', { p_language: id, p_handle: handle }),
   myInvites: async (userId: string) =>
