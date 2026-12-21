@@ -10,6 +10,7 @@ const AuthCallback = lazy(() => import('./auth/AuthCallback.tsx'));
 const Browser = lazy(() => import('./browser/Browser.tsx'));
 const SettingsPage = lazy(() => import('./pages/settings/SettingsPage.tsx'));
 const ProgressPage = lazy(() => import('./pages/ProgressPage.tsx'));
+const LanguageDetails = lazy(() => import('./pages/LanguageDetails.tsx'));
 const Account = lazy(() => import('./pages/Account.tsx'));
 const Profile = lazy(() => import('./pages/Profile.tsx'));
 const Notifications = lazy(() => import('./pages/Notifications.tsx'));
@@ -40,6 +41,7 @@ export function App() {
           <Route path="g/:game/new" element={<NewLanguage />} />
           <Route path="g/:game/:code/settings/:tab?" element={<SettingsPage />} />
           <Route path="g/:game/:code/progress" element={<ProgressPage />} />
+          <Route path="g/:game/:code/about" element={<LanguageDetails />} />
           <Route path="g/:game/:code" element={<Browser />} />
           <Route path="g/:game/:code/s/:key" element={<Browser />} />
           <Route path="me" element={<Account />} />

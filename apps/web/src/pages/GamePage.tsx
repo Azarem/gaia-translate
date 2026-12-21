@@ -1,9 +1,10 @@
 import { useQuery } from '@tanstack/react-query';
-import { Globe, Lock, Plus, Users } from 'lucide-react';
+import { Download, Globe, Info, Lock, Plus, Settings, Users } from 'lucide-react';
 import { useState } from 'react';
 import { Link, useParams } from 'react-router';
 import { useAuth } from '@/auth/AuthProvider.tsx';
 import { api } from '@/lib/api.ts';
+import { useExportPack } from '@/lib/bundle.ts';
 import { timeAgo } from '@/lib/format.ts';
 import type { LanguageCard } from '@/lib/types.ts';
 import { Badge, Button, Card, EmptyState, ProgressBar, Spinner } from '@/ui/primitives.tsx';
@@ -11,12 +12,15 @@ import { InviteBanner } from './InviteBanner.tsx';
 import { NotFound } from '@/ui/Shell.tsx';
 
 function LanguageTile({ game, lang }: { game: string; lang: LanguageCard }) {
+  const exportPack = useExportPack();
+  const href = `/g/${game}/${lang.code}`;
+  const manages = lang.my_role === 'owner' || lang.my_role === 'maintainer';
   return (
-    <Link to={`/g/${game}/${lang.code}`} className="group block">
-      <Card className="h-full p-4 transition-shadow group-hover:shadow-md">
+    <Card className="flex h-full flex-col p-4 transition-shadow hover:shadow-md">
+      <Link to={href} className="group block flex-1">
         <div className="flex items-start justify-between gap-2">
           <div className="min-w-0">
-            <h3 className="truncate font-semibold">{lang.name}</h3>
+            <h3 className="truncate font-semibold group-hover:underline">{lang.name}</h3>
             <p className="truncate text-sm text-muted">
               {lang.native_name ? `${lang.native_name} · ` : ''}
               <span className="font-mono text-xs">{lang.code}</span>
@@ -47,9 +51,37 @@ function LanguageTile({ game, lang }: { game: string; lang: LanguageCard }) {
             <Users className="size-3.5" /> {lang.contributors}
           </span>
         </div>
-        <p className="mt-1 text-xs text-muted">Updated {timeAgo(lang.updated_at)}</p>
-      </Card>
-    </Link>
+        <p className="mt-1 text-xs text-muted">
+          Updated {timeAgo(lang.updated_at)}
+          {!lang.base && lang.owners.length > 0 && <> · by {lang.owners.map((o) => o.display_name).join(', ')}</>}
+        </p>
+      </Link>
+      <div className="mt-3 flex flex-wrap gap-2 border-t border-line pt-3">
+        <Link to={`${href}/about`}>
+          <Button size="sm" icon={<Info className="size-4" />}>
+            Details
+          </Button>
+        </Link>
+        {!lang.base && (
+          <Button
+            size="sm"
+            icon={<Download className="size-4" />}
+            loading={exportPack.isPending}
+            title="Download the selected translations as a .zip for the robotrek.ing patcher's folder selection"
+            onClick={() => exportPack.mutate({ game, code: lang.code })}
+          >
+            Export
+          </Button>
+        )}
+        {manages && !lang.base && (
+          <Link to={`${href}/settings`} className="ml-auto">
+            <Button size="sm" variant="ghost" icon={<Settings className="size-4" />}>
+              Settings
+            </Button>
+          </Link>
+        )}
+      </div>
+    </Card>
   );
 }
 
