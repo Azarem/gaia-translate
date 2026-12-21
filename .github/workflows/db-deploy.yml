@@ -32,8 +32,8 @@ jobs:
       - run: npm test -- --project node
       - uses: supabase/setup-cli@v1
         with:
-          version: latest
+          version: 3.7.0
       - run: supabase link --project-ref "${{ vars.SUPABASE_PROJECT_REF }}"
-      - run: supabase db push
+      - run: supabase db push --remote
       - run: npm run sync:functions
-      - run: supabase functions deploy
+      - run: supabase functions deploy --project-ref "${{ vars.SUPABASE_PROJECT_REF }}"
