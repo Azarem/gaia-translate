@@ -33,7 +33,7 @@ jobs:
       - uses: supabase/setup-cli@v1
         with:
           version: 3.7.0
-      - run: supabase link --project-ref "${{ vars.SUPABASE_PROJECT_REF }}"
-      - run: supabase db push --remote
+      - run: supabase link --project-ref "${{ vars.SUPABASE_PROJECT_REF }}" --yes
+      - run: supabase db push --remote --yes
       - run: npm run sync:functions
-      - run: supabase functions deploy --project-ref "${{ vars.SUPABASE_PROJECT_REF }}"
+      - run: supabase functions deploy --project-ref "${{ vars.SUPABASE_PROJECT_REF }}" --yes
